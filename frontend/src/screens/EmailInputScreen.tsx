@@ -17,7 +17,7 @@ import {api} from '../api/client';
 import {createReturn, performAction} from '../store';
 import {useAppDispatch, useAppSelector} from '../store/hooks';
 import {pickEmail} from '../services/filePicker';
-import retailers from '../../shared/retailers.json';
+import retailers from '../../../shared/retailers.json';
 import type {OrderDetails} from '../types/ReturnRequest';
 export default function EmailInputScreen() {
   const navigation = useNavigation<StackNavigationProp<RootStackParamList>>();

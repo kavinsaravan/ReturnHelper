@@ -22,13 +22,12 @@
   },
   "exclude": [
     "node_modules",
-    "backend",
     "dist"
   ],
   "include": [
     "App.tsx",
     "src/**/*.ts",
     "src/**/*.tsx",
-    "shared/**/*.json"
+    "../shared/**/*.json"
   ]
 }

@@ -3,6 +3,7 @@ const webpack = require('webpack');
 const HtmlWebpackPlugin = require('html-webpack-plugin');
 
 module.exports = (_env, argv = {}) => ({
+  context: __dirname,
   entry: './index.web.js',
   output: {
     path: path.resolve(__dirname, 'dist'),

@@ -17,7 +17,7 @@ import {
 import {refreshReturns, performAction} from '../store';
 import {useAppDispatch, useAppSelector} from '../store/hooks';
 import {openLabel} from '../api/client';
-import retailers from '../../shared/retailers.json';
+import retailers from '../../../shared/retailers.json';
 export default function ReturnDetailsScreen() {
   const navigation = useNavigation<StackNavigationProp<RootStackParamList>>();
   const route = useRoute<RouteProp<RootStackParamList, 'ReturnDetails'>>();

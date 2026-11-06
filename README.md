@@ -27,6 +27,7 @@ Use Node.js 20+ (Node 22 LTS recommended).
 
 ```bash
 npm ci
+npm --prefix frontend ci
 npm --prefix backend ci --ignore-scripts
 npm run setup:env
 # Edit backend/.env.local. ENABLE_DEMO=true enables the optional demonstration workflow.
@@ -38,12 +39,12 @@ Open http://localhost:3000. The web development server proxies `/api` to port 50
 ### Mobile
 
 ```bash
-npm run native:generate  # generates ignored ios/ and android/ projects from app.json
+npm run native:generate  # generates frontend/ios/ and frontend/android/ from frontend/app.json
 npm run ios             # requires Xcode and CocoaPods
 npm run android         # requires Android SDK / emulator
 ```
 
-The shared root app is `App.tsx`; `index.web.js` imports it explicitly. In Settings, use your computer’s LAN URL for a physical device, `http://10.0.2.2:5000` for Android emulator, or `http://localhost:5000` for iOS simulator. Bind the backend to your LAN with `HOST=0.0.0.0` only on a trusted development network. Use HTTPS and an API token for remote access.
+The shared app is `frontend/App.tsx`; `frontend/index.web.js` imports it explicitly. Root npm commands forward to the frontend or backend. In Settings, use your computer’s LAN URL for a physical device, `http://10.0.2.2:5000` for Android emulator, or `http://localhost:5000` for iOS simulator. Bind the backend to your LAN with `HOST=0.0.0.0` only on a trusted development network. Use HTTPS and an API token for remote access.
 
 ## Using the app
 
@@ -90,22 +91,25 @@ Tests exercise parser regressions, Redux persistence and recovery, API/network e
 ## Project structure
 
 ```text
-App.tsx                    Shared navigation, Redux provider and foreground polling
-src/components/UI.tsx      Reusable accessible controls and states
-src/screens/               Home, email/order review, dashboard, details, settings
-src/store/                 Redux Toolkit thunks, reducers and AsyncStorage persistence
-src/api/                   Typed API client and authenticated label downloads
+frontend/
+  App.tsx                  Shared navigation and foreground polling
+  src/                     Screens, components, Redux state, API client and tests
+  public/                  Web HTML shell
+  package.json             Frontend dependencies and commands
+  *config.js               Webpack, Metro, Babel and Jest configuration
+backend/
+  src/                     API, parsing, OpenAI, automation, providers and storage
+  test/                    Backend regression tests
+  package.json             Backend dependencies and commands
 shared/retailers.json       Amazon, Target, and Walmart configuration
-backend/src/app.js         API and inbound email endpoints
-backend/src/services/      Parsing, OpenAI, bounded browser agent, providers, workflow, repository
-backend/test/              API and service regression tests
-src/__tests__/             State, API and component tests
 docs/integrations.md       API endpoints and provider adapter contracts
+scripts/setup-env.js       Creates private backend configuration
+package.json               Root development command shortcuts
 ```
 
 ## Repository conventions
 
-Commit source code, tests, configuration and lockfiles. Generated `ios/`, `android/`, `dist/`, screenshots, private environment files and return data stay local and are ignored. Expo generates native projects from `app.json` and installed packages; put future native configuration in Expo config/plugins so it survives regeneration. `npm run build:web` recreates the web distribution.
+Commit source code, tests, configuration and lockfiles. Generated `frontend/ios/`, `frontend/android/`, `frontend/dist/`, screenshots, private environment files and return data stay local and are ignored. Expo generates native projects from `frontend/app.json` and installed packages; put future native configuration in Expo config/plugins so it survives regeneration. `npm run build:web` recreates the web distribution.
 
 For a demo, enable `ENABLE_DEMO=true` in `backend/.env.local` and choose demo mode in the form. Example email:
 
