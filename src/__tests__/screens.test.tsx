@@ -142,3 +142,23 @@ test('forwarded drafts can be corrected before processing', async () => {
     ),
   );
 });
+
+test('manual review offers only Amazon, Target, and Walmart', () => {
+  const target = makeStore();
+  const ui = render(
+    <Provider store={target}>
+      <EmailInput />
+    </Provider>,
+  );
+  fireEvent.press(ui.getByText('Enter order manually'));
+  expect(ui.getByText('Amazon')).toBeTruthy();
+  expect(ui.getByText('Target')).toBeTruthy();
+  expect(ui.getByText('Walmart')).toBeTruthy();
+  expect(ui.queryByText('Nike')).toBeNull();
+  expect(ui.queryByLabelText('Search retailers')).toBeNull();
+});
+test('historical unsupported returns have no processing actions', async () => {
+  const ui = await withItem(<Details />, {...item, retailer: 'Nike'});
+  expect(ui.getByText('Unsupported retailer')).toBeTruthy();
+  expect(ui.queryByText('Retry processing')).toBeNull();
+});

@@ -29,8 +29,8 @@ export default function HomeScreen() {
       />
       <Card>
         <Copy>
-          60 retailers in the directory. Live automation depends on each
-          retailer’s access and return policy. Login, CAPTCHA, and missing
+          Supports Amazon, Target, and Walmart only. Live automation depends on
+          each retailer’s access and return policy. Login, CAPTCHA, and missing
           integrations appear as steps needing your attention.
         </Copy>
         <Copy>

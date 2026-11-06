@@ -18,6 +18,7 @@ class EmailParserService {
     }
     // Plain text and HTML email bodies are both accepted. MIME decoding is handled at ingress.
     const text = content
+      .replace(/<([\w.+%-]+@[\w.-]+\.[a-z]{2,})>/gi, '$1')
       .replace(/<style[\s\S]*?<\/style>/gi, '')
       .replace(/<script[\s\S]*?<\/script>/gi, '')
       .replace(/<br\s*\/?\s*>|<\/(?:p|div|tr|li)>/gi, '\n')
@@ -27,21 +28,24 @@ class EmailParserService {
       .split('\n')
       .map((line) => line.trim())
       .join('\n');
-    const sender = text.match(/^From:\s*([^\n]+)/im)?.[1] || '';
-    const sorted = [...retailers].sort(
-      (a, b) => b.domain.length - a.domain.length,
+    const senders = [...text.matchAll(/^From:\s*([^\n]+)/gim)].map(
+      (match) => match[1],
     );
     const retailer =
-      sorted.find((r) => sender.toLowerCase().includes(r.domain)) ||
-      sorted.find((r) => text.toLowerCase().includes(r.domain)) ||
-      sorted.find((r) =>
-        new RegExp(
-          `\\b${r.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`,
-          'i',
-        ).test(text),
-      );
+      retailers.find((r) =>
+        senders.some((sender) => {
+          const domains = [
+            ...sender.matchAll(/@([a-z0-9.-]+\.[a-z]{2,})/gi),
+          ].map((match) => match[1].toLowerCase());
+          return domains.some(
+            (domain) => domain === r.domain || domain.endsWith('.' + r.domain),
+          );
+        }),
+      ) ||
+      (!senders.length &&
+        retailers.find((r) => new RegExp(`\\b${r.name}\\b`, 'i').test(text)));
     const orderId = this.extractOrderId(text);
-    if (!orderId) return null;
+    if (!orderId || !retailer) return null;
     const customerEmail =
       text.match(
         /^(?:billing\s+email|customer\s+email|email)\s*:\s*(?:[^<\n]*<)?([\w.+%-]+@[\w.-]+\.[a-z]{2,})/im,
@@ -58,7 +62,7 @@ class EmailParserService {
     )?.[1];
     return {
       orderId,
-      retailer: retailer?.name || 'Unknown Retailer',
+      retailer: retailer.name,
       productName,
       amount: total ? Number(total.replace(/,/g, '')) : undefined,
       customerEmail,

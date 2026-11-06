@@ -44,9 +44,13 @@ test('parses plain HTML email', async () => {
     ).productName,
   ).toBe('Headphones');
 });
-test('directory contains at least 50 unique retailer entries', () => {
+test('directory contains exactly Amazon, Target, and Walmart', () => {
   const list = require('../../shared/retailers.json');
-  expect(new Set(list.map((r) => r.name)).size).toBeGreaterThanOrEqual(50);
+  expect(list.map((r) => r.name).sort()).toEqual([
+    'Amazon',
+    'Target',
+    'Walmart',
+  ]);
 });
 
 test('prefers explicitly identified buyer email over forwarding recipient', async () => {
@@ -64,4 +68,21 @@ test('decodes MIME transfer encoding in uploaded email files', async () => {
   );
   expect(result.orderId).toBe('12345');
   expect(result.customerEmail).toBe('buyer@example.com');
+});
+
+test.each([
+  'From: orders@nike.com\nOrder #12345\nProduct: Shoes',
+  'From: orders@nike.com\nOrder #12345\nCompare with Amazon',
+  'From: orders@amazon.com.evil.example\nOrder #12345\nAmazon',
+])(
+  'rejects unsupported senders even when a supported brand is mentioned',
+  async (text) => {
+    expect(await Parser.parseEmail(text)).toBeNull();
+  },
+);
+test('recognizes supported retailer domains inside named sender headers', async () => {
+  expect(
+    (await Parser.parseEmail('From: Amazon <orders@amazon.com>\nOrder #12345'))
+      .retailer,
+  ).toBe('Amazon');
 });

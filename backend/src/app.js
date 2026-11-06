@@ -114,7 +114,7 @@ function createApp({
       if (!data)
         return res.status(422).json({
           error:
-            'Could not find an order number. Enter order details manually.',
+            'Only Amazon, Target, and Walmart are supported. If detection failed, enter your order details manually.',
         });
       res.json({success: true, data});
     }),
@@ -189,6 +189,14 @@ function createApp({
     asyncRoute(async (req, res, next) => {
       const item = await repository.get(req.params.id);
       if (!item) return res.status(404).json({error: 'Return not found.'});
+      if (
+        req.method === 'POST' &&
+        req.path !== '/edit' &&
+        !retailers.some((r) => r.name === item.retailer)
+      )
+        return res
+          .status(422)
+          .json({error: 'Only Amazon, Target, and Walmart are supported.'});
       req.returnItem = item;
       next();
     }),
@@ -241,12 +249,9 @@ function createApp({
         !instruction.trim() ||
         instruction.length > 2000
       )
-        return res
-          .status(400)
-          .json({
-            error:
-              'A valid order, retailer and return instruction are required.',
-          });
+        return res.status(400).json({
+          error: 'A valid order, retailer and return instruction are required.',
+        });
       const patch = {instruction};
       for (const key of [
         'orderId',

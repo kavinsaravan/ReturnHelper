@@ -12,7 +12,7 @@ A React Native app for managing e-commerce returns on iOS, Android, and web. Pas
 | Email parsing | Deterministic parsing plus optional OpenAI Responses structured extraction; editable results; plain text, HTML and MIME `.eml` uploads |
 | Forwarded emails | Authenticated, idempotent inbound webhook creates drafts for confirmation; connect an email provider using the envelope in `docs/integrations.md` |
 | AI navigation and form automation | OpenAI plans actions from a live page’s visible controls; Puppeteer executes bounded actions on approved retailer domains; login/CAPTCHA/2FA and ambiguous cases require manual action |
-| Retailers | 60 retailer directory entries. All use the configurable live AI workflow or retailer adapter. Directory coverage is **not** a claim of verified unattended automation on 60 live sites. |
+| Retailers | Amazon, Target, and Walmart only. Live automation uses the configurable AI workflow or retailer adapter and requires retailer-specific validation. |
 | Shipping labels | Capture a retailer-issued label or request one from your configured shipping adapter. Labels are not fabricated. |
 | Courier pickup | Explicit address/date review; adapter booking; scheduled status requires a courier confirmation ID |
 | Progress | Active polling, foreground refresh, durable timeline, shipment refresh through the shipping adapter |
@@ -49,7 +49,7 @@ The shared root app is `App.tsx`; `index.web.js` imports it explicitly. In Setti
 
 1. Choose **Start a return**, paste an email or upload a `.txt`, `.html`, or `.eml` file under 1 MB.
 2. Choose deterministic extraction or opt into OpenAI parsing. You can enter an order manually after a parsing error.
-3. Edit the order number, buyer email, product and return instruction. Select the retailer from the searchable directory.
+3. Edit the order number, buyer email, product and return instruction. Choose Amazon, Target, or Walmart.
 4. Save the draft, then review and **Confirm and start return**. For a sample run, enable demo mode on both server and form.
 5. Open **My returns** for status and timelines. Processing refreshes automatically while the app is foregrounded.
 6. Resolve login or other required steps on the retailer’s site. Record an existing confirmation before retrying an uncertain run to avoid duplicate submissions.
@@ -73,7 +73,7 @@ cd backend
 npx puppeteer browsers install chrome
 ```
 
-A shipping adapter must implement the carrier’s API and return real confirmations. The app does not turn an API key into support for every carrier automatically. A 60-retailer live validation campaign and carrier sandbox/account configuration are required before claiming production-wide support.
+A shipping adapter must implement the carrier’s API and return real confirmations. The app does not turn an API key into support for every carrier automatically. Live workflows for Amazon, Target, and Walmart require retailer-specific validation and carrier sandbox/account configuration before production use.
 
 ## Development and tests
 
@@ -95,7 +95,7 @@ src/components/UI.tsx      Reusable accessible controls and states
 src/screens/               Home, email/order review, dashboard, details, settings
 src/store/                 Redux Toolkit thunks, reducers and AsyncStorage persistence
 src/api/                   Typed API client and authenticated label downloads
-shared/retailers.json       Shared retailer directory
+shared/retailers.json       Amazon, Target, and Walmart configuration
 backend/src/app.js         API and inbound email endpoints
 backend/src/services/      Parsing, OpenAI, bounded browser agent, providers, workflow, repository
 backend/test/              API and service regression tests
@@ -117,4 +117,4 @@ Email: buyer@example.com
 Total: $49.99
 ```
 
-Validation covers 14 frontend and 31 backend tests. The demo workflow and restored browser history have been checked; native Hermes exports pass. Live retailer/provider acceptance tests and native simulator/device builds still require their accounts and toolchains.
+Validation covers 16 frontend and 47 backend tests. The demo workflow and restored browser history have been checked; native Hermes exports pass. Live retailer/provider acceptance tests and native simulator/device builds still require their accounts and toolchains.

@@ -1,4 +1,5 @@
 const Provider = require('./ProviderService');
+const retailers = require('../../../shared/retailers.json');
 const LiveBrowserAgent = require('./LiveBrowserAgent');
 class WorkflowService {
   constructor(repository) {
@@ -16,6 +17,13 @@ class WorkflowService {
     let stage = 'retailer';
     try {
       let item = await this.repo.get(id);
+      if (!retailers.some((r) => r.name === item.retailer)) {
+        await this.repo.update(id, {
+          status: 'action_required',
+          actionRequired: 'Only Amazon, Target, and Walmart are supported.',
+        });
+        return;
+      }
       await this.repo.update(
         id,
         {status: 'processing', errorMessage: null, actionRequired: null},

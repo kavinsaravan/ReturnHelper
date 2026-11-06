@@ -65,6 +65,21 @@ export default function ReturnDetailsScreen() {
       </Page>
     );
   }
+  if (!retailers.some((r) => r.name === item.retailer))
+    {return (
+      <Page>
+        <Title>Unsupported retailer</Title>
+        <Notice message="Only Amazon, Target, and Walmart are supported. This historical return cannot be processed." />
+        {item.status === 'pending' && (
+          <Button
+            title="Edit order details"
+            onPress={() =>
+              navigation.navigate('EmailInput', {returnId: item.id})
+            }
+          />
+        )}
+      </Page>
+    );}
   return (
     <Page>
       <Title>Return details</Title>

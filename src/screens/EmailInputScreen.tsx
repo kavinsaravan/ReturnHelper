@@ -36,7 +36,6 @@ export default function EmailInputScreen() {
   const [instruction, setInstruction] = useState(
     existing?.instruction || 'return this',
   );
-  const [search, setSearch] = useState('');
   const [requestKey] = useState(
     () => `draft-${Date.now()}-${Math.random().toString(36).slice(2)}`,
   );
@@ -164,22 +163,14 @@ export default function EmailInputScreen() {
             onChangeText={(value) => patch('productName', value)}
           />
           <Copy>Retailer: {details.retailer || 'Choose below'}</Copy>
-          <Field
-            label="Search retailers"
-            value={search}
-            onChangeText={setSearch}
-          />
-          {retailers
-            .filter((r) => r.name.toLowerCase().includes(search.toLowerCase()))
-            .slice(0, search ? 60 : 6)
-            .map((r) => (
-              <Button
-                key={r.name}
-                title={`${r.name === details.retailer ? '✓ ' : ''}${r.name}`}
-                secondary
-                onPress={() => patch('retailer', r.name)}
-              />
-            ))}
+          {retailers.map((r) => (
+            <Button
+              key={r.name}
+              title={`${r.name === details.retailer ? '✓ ' : ''}${r.name}`}
+              secondary
+              onPress={() => patch('retailer', r.name)}
+            />
+          ))}
           <Field
             label="Return instruction"
             value={instruction}

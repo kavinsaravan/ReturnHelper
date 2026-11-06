@@ -6,12 +6,14 @@ Express API for a personal returns workspace. See the [project README](../README
 
 ## Endpoints
 
+Only Amazon, Target, and Walmart are accepted for parsing, forwarded emails, and return processing. Historical records for other retailers remain readable, but cannot be processed; pending drafts can be corrected to a supported retailer.
+
 Responses use `{success: true, data: ...}` or `{error: "message"}`. Validation failures return 400/422, missing records 404, state conflicts 409, unavailable configuration 503 and provider failures 502.
 
 | Method | Path | Purpose |
 | --- | --- | --- |
 | GET | `/api/capabilities` | Configured integration availability |
-| GET | `/api/retailers` | Retailer directory |
+| GET | `/api/retailers` | Amazon, Target, and Walmart |
 | POST | `/api/email/parse` | `{emailContent, useAI: false}` → editable order |
 | POST | `/api/email/inbound` | Authenticated forwarded email → pending draft |
 | GET | `/api/returns` | History |

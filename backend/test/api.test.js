@@ -222,3 +222,72 @@ test('forwarded draft details can be corrected before confirmation', async () =>
     ).status,
   ).toBe(409);
 });
+
+test.each(['Amazon', 'Target', 'Walmart'])(
+  'accepts a draft for %s',
+  async (retailer) => {
+    const result = await request(app)
+      .post('/api/returns')
+      .send({orderDetails: {...details, retailer}});
+    expect(result.status).toBe(201);
+    expect(result.body.data.retailer).toBe(retailer);
+  },
+);
+test('exposes exactly the three supported retailers and rejects all others', async () => {
+  const result = await request(app).get('/api/retailers');
+  expect(result.body.data.map((r) => r.name).sort()).toEqual([
+    'Amazon',
+    'Target',
+    'Walmart',
+  ]);
+  expect(
+    (
+      await request(app)
+        .post('/api/returns')
+        .send({orderDetails: {...details, retailer: 'Nike'}})
+    ).status,
+  ).toBe(400);
+});
+test('rejects forwarded emails from unsupported retailers without creating drafts', async () => {
+  process.env.INBOUND_EMAIL_SECRET = 'test-secret';
+  const result = await request(app)
+    .post('/api/email/inbound')
+    .set('X-Inbound-Secret', 'test-secret')
+    .send({
+      eventId: 'unsupported',
+      text: 'From: orders@nike.com\nOrder #12345',
+    });
+  expect(result.status).toBe(422);
+  expect(await repo.all()).toHaveLength(0);
+});
+test.each(['confirm', 'retry', 'pickup', 'tracking', 'received'])(
+  'blocks %s for historical unsupported returns',
+  async (operation) => {
+    const item = await repo.create(
+      {...details, retailer: 'Nike'},
+      'return this',
+      'live',
+    );
+    const result = await request(app)
+      .post(`/api/returns/${item.id}/${operation}`)
+      .send({});
+    expect(result.status).toBe(422);
+    expect(result.body.error).toContain('Only Amazon, Target, and Walmart');
+    expect((await request(app).get(`/api/returns/${item.id}`)).status).toBe(
+      200,
+    );
+  },
+);
+test('workflow cannot bypass the retailer restriction through an adapter or demo', async () => {
+  const automate = jest.spyOn(LiveBrowserAgent, 'processReturn');
+  const provider = jest.spyOn(Provider, 'call');
+  const item = await repo.create(
+    {...details, retailer: 'Nike'},
+    'return this',
+    'demo',
+  );
+  await workflow.run(item.id);
+  expect((await repo.get(item.id)).status).toBe('action_required');
+  expect(automate).not.toHaveBeenCalled();
+  expect(provider).not.toHaveBeenCalled();
+});

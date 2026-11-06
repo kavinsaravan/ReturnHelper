@@ -58,3 +58,23 @@ test('OpenAI incomplete responses and missing keys are errors', async () => {
   axios.post.mockResolvedValue({data: {status: 'incomplete'}});
   await expect(AI.parseEmail('email')).rejects.toThrow('did not complete');
 });
+
+test('AI cannot return an unsupported retailer even if it ignores its schema', async () => {
+  process.env.OPENAI_API_KEY = 'test';
+  process.env.OPENAI_MODEL = 'configured-model';
+  axios.post.mockResolvedValue({
+    data: {
+      status: 'completed',
+      output: [
+        {
+          content: [
+            {type: 'output_text', text: '{"orderId":"123","retailer":"Nike"}'},
+          ],
+        },
+      ],
+    },
+  });
+  await expect(AI.parseEmail('Nike order')).rejects.toMatchObject({
+    status: 422,
+  });
+});
