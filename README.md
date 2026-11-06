@@ -7,7 +7,7 @@ A React Native app for managing e-commerce returns on iOS, Android, and web. Pas
 | Feature | Implementation |
 | --- | --- |
 | Cross-platform app | Shared React Native screens, reusable UI components, React Navigation stack and bottom tabs; Expo native projects |
-| State and persistence | Redux Toolkit async state; AsyncStorage cache; durable backend JSON repository with atomic writes |
+| State and persistence | Redux Toolkit async state with separate refresh/action errors and connection-scoped responses; AsyncStorage cache; durable backend JSON repository with atomic writes |
 | Start, track, confirm | Reviewable drafts, explicit confirmation, progress timeline, errors, manual resolution, retries, label download, shipment tracking |
 | Email parsing | Deterministic parsing plus optional OpenAI Responses structured extraction; editable results; plain text, HTML and MIME `.eml` uploads |
 | Forwarded emails | Authenticated, idempotent inbound webhook creates drafts for confirmation; connect an email provider using the envelope in `docs/integrations.md` |
@@ -121,4 +121,4 @@ Email: buyer@example.com
 Total: $49.99
 ```
 
-Validation covers 16 frontend and 47 backend tests. The demo workflow and restored browser history have been checked; native Hermes exports pass. Live retailer/provider acceptance tests and native simulator/device builds still require their accounts and toolchains.
+Validation covers 27 frontend and 52 backend tests. The demo workflow and restored browser history have been checked; native Hermes exports pass. Live retailer/provider acceptance tests and native simulator/device builds still require their accounts and toolchains.

@@ -22,7 +22,9 @@ export default function ReturnDetailsScreen() {
   const navigation = useNavigation<StackNavigationProp<RootStackParamList>>();
   const route = useRoute<RouteProp<RootStackParamList, 'ReturnDetails'>>();
   const dispatch = useAppDispatch();
-  const {items, error, busy, loading} = useAppSelector((s) => s.returns);
+  const {items, error, refreshError, busy, loading} = useAppSelector(
+    (s) => s.returns,
+  );
   const item = items.find((r) => r.id === route.params.returnId);
   const [localError, setError] = useState('');
   const [address, setAddress] = useState('');
@@ -58,15 +60,17 @@ export default function ReturnDetailsScreen() {
           <Loading />
         ) : (
           <Notice
-            message={error || 'Return not found in local history.'}
+            message={
+              error || refreshError || 'Return not found in local history.'
+            }
             onRetry={() => dispatch(refreshReturns())}
           />
         )}
       </Page>
     );
   }
-  if (!retailers.some((r) => r.name === item.retailer))
-    {return (
+  if (!retailers.some((r) => r.name === item.retailer)) {
+    return (
       <Page>
         <Title>Unsupported retailer</Title>
         <Notice message="Only Amazon, Target, and Walmart are supported. This historical return cannot be processed." />
@@ -79,12 +83,20 @@ export default function ReturnDetailsScreen() {
           />
         )}
       </Page>
-    );}
+    );
+  }
   return (
     <Page>
       <Title>Return details</Title>
       <Status status={item.status} mode={item.mode} />
       {(error || localError) && <Notice message={localError || error || ''} />}
+      {refreshError && (
+        <Notice
+          message={refreshError}
+          onRetry={() => dispatch(refreshReturns())}
+        />
+      )}
+
       <Card>
         <Copy>
           {item.retailer} · Order {item.orderId}

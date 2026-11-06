@@ -17,12 +17,15 @@ import {useAppDispatch, useAppSelector} from '../store/hooks';
 export default function ReturnsDashboardScreen() {
   const dispatch = useAppDispatch();
   const navigation = useNavigation<StackNavigationProp<RootStackParamList>>();
-  const {items, loading, error} = useAppSelector((s) => s.returns);
+  const {items, loading, refreshError} = useAppSelector((s) => s.returns);
   return (
     <Page>
       <Title>My returns</Title>
-      {error && (
-        <Notice message={error} onRetry={() => dispatch(refreshReturns())} />
+      {refreshError && (
+        <Notice
+          message={refreshError}
+          onRetry={() => dispatch(refreshReturns())}
+        />
       )}
       {loading && <Loading />}
       <Button

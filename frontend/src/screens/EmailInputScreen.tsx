@@ -1,4 +1,4 @@
-import React, {useState} from 'react';
+import React, {useRef, useState} from 'react';
 import {Switch, Text, View} from 'react-native';
 import {useNavigation, useRoute, RouteProp} from '@react-navigation/native';
 import type {StackNavigationProp} from '@react-navigation/stack';
@@ -18,7 +18,10 @@ import {createReturn, performAction} from '../store';
 import {useAppDispatch, useAppSelector} from '../store/hooks';
 import {pickEmail} from '../services/filePicker';
 import retailers from '../../../shared/retailers.json';
-import type {OrderDetails} from '../types/ReturnRequest';
+import type {
+  OrderDetails,
+  ReturnInitiationRequest,
+} from '../types/ReturnRequest';
 export default function EmailInputScreen() {
   const navigation = useNavigation<StackNavigationProp<RootStackParamList>>();
   const dispatch = useAppDispatch();
@@ -36,9 +39,7 @@ export default function EmailInputScreen() {
   const [instruction, setInstruction] = useState(
     existing?.instruction || 'return this',
   );
-  const [requestKey] = useState(
-    () => `draft-${Date.now()}-${Math.random().toString(36).slice(2)}`,
-  );
+  const requestRef = useRef<{fingerprint: string; key: string} | null>(null);
   const patch = (key: keyof OrderDetails, value: string) =>
     setDetails((d) => ({...d!, [key]: value}));
   const parse = async () => {
@@ -81,15 +82,27 @@ export default function EmailInputScreen() {
         navigation.navigate('ReturnDetails', {returnId: existing.id});
         return;
       }
+      const payload: ReturnInitiationRequest = {
+        orderDetails: {
+          orderId: details.orderId,
+          retailer: details.retailer,
+          productName: details.productName,
+          amount: details.amount,
+          customerEmail: details.customerEmail,
+          purchaseDate: details.purchaseDate,
+        },
+        instruction,
+        mode: demo ? 'demo' : 'live',
+      };
+      const fingerprint = JSON.stringify(payload);
+      if (requestRef.current?.fingerprint !== fingerprint) {
+        requestRef.current = {
+          fingerprint,
+          key: `draft-${Date.now()}-${Math.random().toString(36).slice(2)}`,
+        };
+      }
       const item = await dispatch(
-        createReturn({
-          payload: {
-            orderDetails: details,
-            instruction,
-            mode: demo ? 'demo' : 'live',
-          },
-          key: requestKey,
-        }),
+        createReturn({payload, key: requestRef.current.key}),
       ).unwrap();
       navigation.replace('ReturnDetails', {returnId: item.id});
     } catch {

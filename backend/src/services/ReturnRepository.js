@@ -1,6 +1,26 @@
 const fs = require('fs/promises');
 const path = require('path');
-const {randomUUID} = require('crypto');
+const {randomUUID, createHash} = require('crypto');
+const orderFields = [
+  'orderId',
+  'retailer',
+  'productName',
+  'amount',
+  'customerEmail',
+  'purchaseDate',
+];
+const orderData = (details) =>
+  Object.fromEntries(
+    orderFields
+      .filter((key) => details[key] !== undefined)
+      .map((key) => [key, details[key]]),
+  );
+const fingerprint = (details, instruction, mode) =>
+  createHash('sha256')
+    .update(
+      JSON.stringify({orderDetails: orderData(details), instruction, mode}),
+    )
+    .digest('hex');
 class ReturnRepository {
   constructor(
     filename = process.env.DATA_FILE ||
@@ -45,11 +65,25 @@ class ReturnRepository {
   create(details, instruction, mode, key) {
     return this.mutate((items) => {
       const existing = key && items.find((item) => item.idempotencyKey === key);
-      if (existing) return existing;
+      const requestFingerprint = fingerprint(details, instruction, mode);
+      if (existing) {
+        const originalFingerprint =
+          existing.requestFingerprint ||
+          fingerprint(existing, existing.instruction, existing.mode);
+        if (originalFingerprint !== requestFingerprint) {
+          const error = new Error(
+            'This request key belongs to a different return. Submit changed details with a new request key.',
+          );
+          error.status = 409;
+          throw error;
+        }
+        existing.requestFingerprint = originalFingerprint;
+        return existing;
+      }
       const now = new Date().toISOString();
       const item = {
-        ...details,
-        rawEmailContent: undefined,
+        ...orderData(details),
+        requestFingerprint,
         id: randomUUID(),
         idempotencyKey: key,
         instruction,

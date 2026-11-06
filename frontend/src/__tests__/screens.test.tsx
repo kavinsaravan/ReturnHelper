@@ -162,3 +162,40 @@ test('historical unsupported returns have no processing actions', async () => {
   expect(ui.getByText('Unsupported retailer')).toBeTruthy();
   expect(ui.queryByText('Retry processing')).toBeNull();
 });
+
+test('unchanged retries reuse the draft key and edited orders get a fresh key', async () => {
+  const target = makeStore();
+  const ui = render(
+    <Provider store={target}>
+      <EmailInput />
+    </Provider>,
+  );
+  fireEvent.press(ui.getByText('Enter order manually'));
+  fireEvent.changeText(ui.getByLabelText('Order number'), 'FIRST-123');
+  fireEvent.press(ui.getByText('Amazon'));
+  const create = jest
+    .spyOn(api, 'create')
+    .mockRejectedValueOnce(new Error('Response lost'))
+    .mockRejectedValueOnce(new Error('Response lost again'))
+    .mockResolvedValueOnce({...item, status: 'pending', orderId: 'SECOND-456'});
+  fireEvent.press(ui.getByText('Save for confirmation'));
+  await waitFor(() => expect(ui.getByText('Response lost')).toBeTruthy());
+  fireEvent.press(ui.getByText('Save for confirmation'));
+  await waitFor(() => expect(ui.getByText('Response lost again')).toBeTruthy());
+  expect(create.mock.calls[1][1]).toBe(create.mock.calls[0][1]);
+  fireEvent.changeText(ui.getByLabelText('Order number'), 'SECOND-456');
+  fireEvent.press(ui.getByText('Save for confirmation'));
+  await waitFor(() => expect(mockReplace).toHaveBeenCalled());
+  expect(create.mock.calls[2][1]).not.toBe(create.mock.calls[0][1]);
+  expect(create.mock.calls[2][0].orderDetails.orderId).toBe('SECOND-456');
+});
+test('background refresh does not hide a failed action in return details', async () => {
+  const ui = await withItem(<Details />, {...item, errorMessage: undefined});
+  jest.spyOn(api, 'action').mockRejectedValue(new Error('Retry failed'));
+  fireEvent.press(ui.getByText('Retry processing'));
+  await waitFor(() => expect(ui.getByText('Retry failed')).toBeTruthy());
+  await act(async () => {
+    await ui.store.dispatch(refreshReturns());
+  });
+  expect(ui.getByText('Retry failed')).toBeTruthy();
+});

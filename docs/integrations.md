@@ -28,6 +28,8 @@ Responses use `{success: true, data: ...}` or `{error: "message"}`. Validation f
 | GET | `/api/returns/:id/label` | Clearly marked demo PDF; live labels use their carrier URLs |
 | DELETE | `/api/returns/:id` | Delete a non-processing local record, not the retailer return |
 
+A draft creation `Idempotency-Key` is bound to the original order fields, instruction, and mode. Identical retries return the same draft; reusing the key for different details returns HTTP 409. The app generates a new key when the reviewed request changes and retains it for unchanged retries.
+
 ## Configurable provider gateway contracts
 
 Adapter URLs and tokens are configured only by the server administrator. Each adapter POST uses a bearer token, JSON, a stable `Idempotency-Key`, a timeout, and no redirects. Production adapter URLs must be HTTPS. Secrets and upstream error bodies are not returned to the client.

@@ -70,8 +70,6 @@ class EmailParserService {
         purchaseDate && !isNaN(Date.parse(purchaseDate))
           ? new Date(purchaseDate).toISOString()
           : undefined,
-      orderUrl: retailer?.portalUrl,
-      rawEmailContent: content,
     };
   }
   static extractOrderId(text) {

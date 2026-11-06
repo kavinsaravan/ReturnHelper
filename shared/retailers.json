@@ -2,19 +2,16 @@
   {
     "name": "Amazon",
     "domain": "amazon.com",
-    "portalUrl": "https://www.amazon.com",
-    "automation": "configurable"
+    "portalUrl": "https://www.amazon.com"
   },
   {
     "name": "Target",
     "domain": "target.com",
-    "portalUrl": "https://www.target.com",
-    "automation": "configurable"
+    "portalUrl": "https://www.target.com"
   },
   {
     "name": "Walmart",
     "domain": "walmart.com",
-    "portalUrl": "https://www.walmart.com",
-    "automation": "configurable"
+    "portalUrl": "https://www.walmart.com"
   }
 ]

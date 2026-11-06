@@ -17,6 +17,9 @@ export interface ReturnsState {
   loading: boolean;
   busy: boolean;
   error: string | null;
+  refreshError: string | null;
+  connectionRevision: number;
+  actionRequestId?: string;
   storageError: string | null;
   settings: {baseUrl: string; token: string};
   requestId?: string;
@@ -27,6 +30,8 @@ const initialState: ReturnsState = {
   loading: false,
   busy: false,
   error: null,
+  refreshError: null,
+  connectionRevision: 0,
   storageError: null,
   settings: {baseUrl: defaultBaseUrl, token: ''},
 };
@@ -50,38 +55,49 @@ export const hydrate = createAsyncThunk('returns/hydrate', async () => {
   }
   return data as {items: ReturnRequest[]; settings: {baseUrl: string}};
 });
+type StateReader = () => unknown;
+const currentState = (getState: StateReader) =>
+  (getState() as {returns: ReturnsState}).returns;
+async function onCurrentConnection<T>(
+  getState: StateReader,
+  operation: () => Promise<T>,
+): Promise<T> {
+  const revision = currentState(getState).connectionRevision;
+  const result = await operation();
+  if (currentState(getState).connectionRevision !== revision) {
+    throw new Error('The connection changed. Retry on the current server.');
+  }
+  return result;
+}
+const canMutate = (_: unknown, {getState}: {getState: StateReader}) =>
+  !currentState(getState).busy;
 export const refreshReturns = createAsyncThunk(
   'returns/refresh',
-  () => api.all(),
+  (_, {getState}) => onCurrentConnection(getState, () => api.all()),
   {
-    condition: (_, {getState}) =>
-      !(getState() as {returns: ReturnsState}).returns.loading,
+    condition: (_, {getState}) => !currentState(getState).loading,
   },
 );
 export const createReturn = createAsyncThunk(
   'returns/create',
-  ({payload, key}: {payload: ReturnInitiationRequest; key: string}) =>
-    api.create(payload, key),
+  (
+    {payload, key}: {payload: ReturnInitiationRequest; key: string},
+    {getState},
+  ) => onCurrentConnection(getState, () => api.create(payload, key)),
+  {condition: canMutate},
 );
 export const performAction = createAsyncThunk(
   'returns/action',
-  ({
-    id,
-    operation,
-    payload,
-  }: {
-    id: string;
-    operation: string;
-    payload?: object;
-  }) => api.action(id, operation, payload),
+  (
+    {id, operation, payload}: {id: string; operation: string; payload?: object},
+    {getState},
+  ) => onCurrentConnection(getState, () => api.action(id, operation, payload)),
+  {condition: canMutate},
 );
 const slice = createSlice({
   name: 'returns',
   initialState,
   reducers: {
-    clearError(state) {
-      state.error = null;
-    },
     storageFailed(state, action: PayloadAction<string | null>) {
       state.storageError = action.payload;
     },
@@ -89,8 +105,21 @@ const slice = createSlice({
       state,
       action: PayloadAction<{baseUrl: string; token: string}>,
     ) {
+      if (
+        state.settings.baseUrl === action.payload.baseUrl &&
+        state.settings.token === action.payload.token
+      ) {
+        return;
+      }
       state.settings = action.payload;
+      state.connectionRevision += 1;
+      state.items = [];
+      state.loading = false;
+      state.busy = false;
+      state.requestId = undefined;
+      state.actionRequestId = undefined;
       state.error = null;
+      state.refreshError = null;
     },
   },
   extraReducers: (builder) => {
@@ -121,22 +150,27 @@ const slice = createSlice({
         }
         state.loading = false;
         state.items = action.payload;
-        state.error = null;
+        state.refreshError = null;
       })
       .addCase(refreshReturns.rejected, (state, action) => {
         if (state.requestId !== action.meta.requestId) {
           return;
         }
         state.loading = false;
-        state.error = action.error.message || 'Unable to load returns.';
+        state.refreshError = action.error.message || 'Unable to load returns.';
       });
     for (const thunk of [createReturn, performAction]) {
       builder
-        .addCase(thunk.pending, (state) => {
+        .addCase(thunk.pending, (state, action) => {
           state.busy = true;
+          state.actionRequestId = action.meta.requestId;
           state.error = null;
         })
         .addCase(thunk.fulfilled, (state, action) => {
+          if (state.actionRequestId !== action.meta.requestId) {
+            return;
+          }
+          state.actionRequestId = undefined;
           state.busy = false;
           const index = state.items.findIndex(
             (r) => r.id === action.payload.id,
@@ -148,13 +182,17 @@ const slice = createSlice({
           }
         })
         .addCase(thunk.rejected, (state, action) => {
+          if (state.actionRequestId !== action.meta.requestId) {
+            return;
+          }
+          state.actionRequestId = undefined;
           state.busy = false;
           state.error = action.error.message || 'Request failed. Try again.';
         });
     }
   },
 });
-export const {clearError, settingsChanged, storageFailed} = slice.actions;
+export const {settingsChanged, storageFailed} = slice.actions;
 export const returnsReducer = slice.reducer;
 export function makeStore() {
   return configureStore({reducer: {returns: returnsReducer}});

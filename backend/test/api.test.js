@@ -291,3 +291,80 @@ test('workflow cannot bypass the retailer restriction through an adapter or demo
   expect(automate).not.toHaveBeenCalled();
   expect(provider).not.toHaveBeenCalled();
 });
+
+test('rejects a reused request key for changed details instead of returning the wrong draft', async () => {
+  const first = await request(app)
+    .post('/api/returns')
+    .set('Idempotency-Key', 'same')
+    .send({orderDetails: details});
+  const changed = await request(app)
+    .post('/api/returns')
+    .set('Idempotency-Key', 'same')
+    .send({
+      orderDetails: {...details, retailer: 'Target', orderId: 'OTHER-123'},
+    });
+  expect(changed.status).toBe(409);
+  expect(await repo.all()).toHaveLength(1);
+  expect((await repo.get(first.body.data.id)).retailer).toBe('Amazon');
+});
+test('the original creation request can be retried after a draft is edited', async () => {
+  const first = await request(app)
+    .post('/api/returns')
+    .set('Idempotency-Key', 'edit-retry')
+    .send({orderDetails: details});
+  await repo.update(first.body.data.id, {productName: 'Corrected product'});
+  const retry = await request(app)
+    .post('/api/returns')
+    .set('Idempotency-Key', 'edit-retry')
+    .send({orderDetails: details});
+  expect(retry.status).toBe(201);
+  expect(retry.body.data.id).toBe(first.body.data.id);
+  expect(retry.body.data.productName).toBe('Corrected product');
+});
+test('legacy request keys still deduplicate equivalent payloads and reject changes', async () => {
+  const item = await repo.create(details, 'return this', 'live', 'legacy-key');
+  await repo.update(item.id, {requestFingerprint: undefined});
+  const retry = await repo.create(
+    Object.fromEntries(Object.entries(details).reverse()),
+    'return this',
+    'live',
+    'legacy-key',
+  );
+  expect(retry.id).toBe(item.id);
+  await expect(
+    repo.create(
+      {...details, orderId: 'DIFFERENT-123'},
+      'return this',
+      'live',
+      'legacy-key',
+    ),
+  ).rejects.toMatchObject({status: 409});
+});
+test('only order fields are persisted even if a caller supplies an email body or unused fields', async () => {
+  const item = await repo.create(
+    {
+      ...details,
+      rawEmailContent: 'PRIVATE EMAIL BODY',
+      orderUrl: 'https://unused.example',
+    },
+    'return this',
+    'live',
+  );
+  expect(item).not.toHaveProperty('rawEmailContent');
+  expect(item).not.toHaveProperty('orderUrl');
+  expect(await fs.readFile(repo.filename, 'utf8')).not.toContain(
+    'PRIVATE EMAIL BODY',
+  );
+});
+test('parsed email responses contain order fields without echoing the email or unused URL', async () => {
+  const response = await request(app)
+    .post('/api/email/parse')
+    .send({
+      emailContent:
+        'From: orders@amazon.com\nOrder #12345\nProduct: Headphones\nEmail: buyer@example.com',
+    });
+  expect(response.status).toBe(200);
+  expect(response.body.data.orderId).toBe('12345');
+  expect(response.body.data).not.toHaveProperty('rawEmailContent');
+  expect(response.body.data).not.toHaveProperty('orderUrl');
+});

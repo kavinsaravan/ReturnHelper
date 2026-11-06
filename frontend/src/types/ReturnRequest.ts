@@ -11,7 +11,6 @@ export interface OrderDetails {
   amount?: number;
   customerEmail?: string;
   purchaseDate?: string;
-  orderUrl?: string;
 }
 export type ReturnStatus =
   'pending' | 'processing' | 'completed' | 'failed' | 'action_required';
