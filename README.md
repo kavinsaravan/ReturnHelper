@@ -75,14 +75,6 @@ npx puppeteer browsers install chrome
 
 A shipping adapter must implement the carrier’s API and return real confirmations. The app does not turn an API key into support for every carrier automatically. A 60-retailer live validation campaign and carrier sandbox/account configuration are required before claiming production-wide support.
 
-## Persistence and resilience
-
-- Redux caches return records and the API URL using a versioned AsyncStorage schema. Loading, saving and refresh failures are visible and retryable; a failed refresh retains cached history.
-- The API token stays in memory and must be re-entered after restarting. Provider keys never reach the app. Email bodies are excluded from persisted return records.
-- Backend writes are serialized and atomic. Restarting changes interrupted processing into a manual-attention state instead of blindly repeating a submission.
-- Draft creation, inbound emails, label requests and pickup requests use idempotency keys. Retailer confirmation is saved before requesting shipping, so a label retry does not resubmit the return.
-- HTTP requests have timeouts. Background polling stops while the app is inactive. Cached history can be viewed offline; live operations require connectivity.
-
 ## Development and tests
 
 ```bash
@@ -109,7 +101,3 @@ backend/src/services/      Parsing, OpenAI, bounded browser agent, providers, wo
 backend/test/              API and service regression tests
 src/__tests__/             State, API and component tests
 ```
-
-## Deployment scope
-
-This is a personal-backend application, not a multi-tenant account service. `API_TOKEN` is required in production; put the API behind HTTPS, protect the data volume, and restrict inbound adapter secrets. AsyncStorage and the JSON repository are not encrypted databases. Multi-user accounts, OAuth, push notifications, encrypted credential vaults and regulatory compliance require additional deployment-specific work. The app deliberately avoids storing retailer passwords. Existing mock HTML pages are historical fixtures, not live retailer integrations.
