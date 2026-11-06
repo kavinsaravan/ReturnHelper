@@ -1,6 +1,6 @@
-# ReturnsRunner API
+# API and integrations
 
-Express API for a personal returns workspace. Start with `npm ci --ignore-scripts`, copy `.env.example` to `.env.local`, and run `npm start`. The default listener is `127.0.0.1:5000`. `DATA_FILE` selects the JSON repository file. File permissions are restricted and writes are atomic; use one process per file. A storage failure stops startup instead of silently discarding history.
+Express API for a personal returns workspace. See the [project README](../README.md) for installation and startup. The default listener is `127.0.0.1:5000`. `DATA_FILE` selects the JSON repository file. File permissions are restricted and writes are atomic; use one process per file. A storage failure stops startup instead of silently discarding history.
 
 `API_TOKEN` protects `/api` using `Authorization: Bearer TOKEN`; production requires it. `/api/health` exposes only liveness. Incoming email has a separate secret. Terminate TLS at a trusted reverse proxy for remote use. This is a single-user workspace; do not distribute its token to unrelated users.
 
@@ -68,4 +68,4 @@ The backend verifies `INBOUND_EMAIL_SECRET`, deduplicates by event ID, parses th
 
 ## Tests
 
-`npm test` runs API integration, parser, provider and workflow tests. Test repositories use isolated temporary directories. No paid OpenAI, shipping, or retailer operations are invoked. Native clients and web share the API.
+`npm run test:backend` from the repository root runs API integration, parser, provider and workflow tests. Test repositories use isolated temporary directories. No paid OpenAI, shipping, or retailer operations are invoked. Native clients and web share the API.

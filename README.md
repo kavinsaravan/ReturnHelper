@@ -10,7 +10,7 @@ A React Native app for managing e-commerce returns on iOS, Android, and web. Pas
 | State and persistence | Redux Toolkit async state; AsyncStorage cache; durable backend JSON repository with atomic writes |
 | Start, track, confirm | Reviewable drafts, explicit confirmation, progress timeline, errors, manual resolution, retries, label download, shipment tracking |
 | Email parsing | Deterministic parsing plus optional OpenAI Responses structured extraction; editable results; plain text, HTML and MIME `.eml` uploads |
-| Forwarded emails | Authenticated, idempotent inbound webhook creates drafts for confirmation; connect an email provider using the envelope in `backend/README.md` |
+| Forwarded emails | Authenticated, idempotent inbound webhook creates drafts for confirmation; connect an email provider using the envelope in `docs/integrations.md` |
 | AI navigation and form automation | OpenAI plans actions from a live page’s visible controls; Puppeteer executes bounded actions on approved retailer domains; login/CAPTCHA/2FA and ambiguous cases require manual action |
 | Retailers | 60 retailer directory entries. All use the configurable live AI workflow or retailer adapter. Directory coverage is **not** a claim of verified unattended automation on 60 live sites. |
 | Shipping labels | Capture a retailer-issued label or request one from your configured shipping adapter. Labels are not fabricated. |
@@ -38,12 +38,12 @@ Open http://localhost:3000. The web development server proxies `/api` to port 50
 ### Mobile
 
 ```bash
-npm run native:generate  # generates/refreshes ios and android projects when needed
+npm run native:generate  # generates ignored ios/ and android/ projects from app.json
 npm run ios             # requires Xcode and CocoaPods
 npm run android         # requires Android SDK / emulator
 ```
 
-The shared root app is `App.tsx`; `index.web.js` imports it explicitly. `App.web.tsx` re-exports it. In Settings, use your computer’s LAN URL for a physical device, `http://10.0.2.2:5000` for Android emulator, or `http://localhost:5000` for iOS simulator. Bind the backend to your LAN with `HOST=0.0.0.0` only on a trusted development network. Use HTTPS and an API token for remote access.
+The shared root app is `App.tsx`; `index.web.js` imports it explicitly. In Settings, use your computer’s LAN URL for a physical device, `http://10.0.2.2:5000` for Android emulator, or `http://localhost:5000` for iOS simulator. Bind the backend to your LAN with `HOST=0.0.0.0` only on a trusted development network. Use HTTPS and an API token for remote access.
 
 ## Using the app
 
@@ -64,7 +64,7 @@ Set `OPENAI_API_KEY` and `OPENAI_MODEL` on the backend. Choose a Responses-compa
 
 Optionally configure `RETAILER_PORTALS_JSON` with known return URLs within each retailer’s approved domain. Without it the agent starts at the directory homepage. Browser sessions are isolated per run and closed afterward. Interactive login is completed manually in your own retailer session; the app can record its confirmation.
 
-Alternatively configure `RETAILER_ADAPTER_URL` and `RETAILER_ADAPTER_TOKEN` for a retailer integration gateway. Configure `SHIPPING_ADAPTER_URL` / `SHIPPING_ADAPTER_TOKEN` for labels, pickup and tracking. See [backend adapter contracts](backend/README.md). Integration availability is visible under Settings → Check integrations.
+Alternatively configure `RETAILER_ADAPTER_URL` and `RETAILER_ADAPTER_TOKEN` for a retailer integration gateway. Configure `SHIPPING_ADAPTER_URL` / `SHIPPING_ADAPTER_TOKEN` for labels, pickup and tracking. See [backend adapter contracts](docs/integrations.md). Integration availability is visible under Settings → Check integrations.
 
 For browser automation, install Chromium once:
 
@@ -100,4 +100,21 @@ backend/src/app.js         API and inbound email endpoints
 backend/src/services/      Parsing, OpenAI, bounded browser agent, providers, workflow, repository
 backend/test/              API and service regression tests
 src/__tests__/             State, API and component tests
+docs/integrations.md       API endpoints and provider adapter contracts
 ```
+
+## Repository conventions
+
+Commit source code, tests, configuration and lockfiles. Generated `ios/`, `android/`, `dist/`, screenshots, private environment files and return data stay local and are ignored. Expo generates native projects from `app.json` and installed packages; put future native configuration in Expo config/plugins so it survives regeneration. `npm run build:web` recreates the web distribution.
+
+For a demo, enable `ENABLE_DEMO=true` in `backend/.env.local` and choose demo mode in the form. Example email:
+
+```text
+From: orders@amazon.com
+Order Confirmation #112-1234567-7654321
+Product: Wireless headphones
+Email: buyer@example.com
+Total: $49.99
+```
+
+Validation covers 14 frontend and 31 backend tests. The demo workflow and restored browser history have been checked; native Hermes exports pass. Live retailer/provider acceptance tests and native simulator/device builds still require their accounts and toolchains.

@@ -1,5 +1,4 @@
 require('dotenv').config({path: '.env.local'});
-require('dotenv').config();
 const {createApp} = require('./app');
 const app = createApp();
 const port = Number(process.env.PORT) || 5000;
