@@ -1,0 +1,224 @@
+const request = require('supertest');
+const fs = require('fs/promises');
+const os = require('os');
+const path = require('path');
+const {createApp} = require('../src/app');
+const Repository = require('../src/services/ReturnRepository');
+const Workflow = require('../src/services/WorkflowService');
+const Provider = require('../src/services/ProviderService');
+const LiveBrowserAgent = require('../src/services/LiveBrowserAgent');
+let dir, repo, workflow, app;
+beforeEach(async () => {
+  dir = await fs.mkdtemp(path.join(os.tmpdir(), 'returns-test-'));
+  repo = new Repository(path.join(dir, 'returns.json'));
+  workflow = new Workflow(repo);
+  app = createApp({repository: repo, workflow});
+  process.env.ENABLE_DEMO = 'true';
+  delete process.env.API_TOKEN;
+  delete process.env.SHIPPING_ADAPTER_URL;
+  delete process.env.RETAILER_ADAPTER_URL;
+});
+afterEach(async () => {
+  jest.restoreAllMocks();
+  delete process.env.INBOUND_EMAIL_SECRET;
+  await fs.rm(dir, {recursive: true, force: true});
+});
+const details = {
+  orderId: '112-1234567-1234567',
+  retailer: 'Amazon',
+  customerEmail: 'buyer@example.com',
+  productName: 'Headphones',
+};
+const draft = () =>
+  request(app).post('/api/returns').send({
+    orderDetails: details,
+    mode: 'demo',
+    instruction: 'return headphones',
+  });
+test('creates a draft and idempotent retries do not duplicate it', async () => {
+  const first = await request(app)
+    .post('/api/returns')
+    .set('Idempotency-Key', 'one')
+    .send({orderDetails: details});
+  const second = await request(app)
+    .post('/api/returns')
+    .set('Idempotency-Key', 'one')
+    .send({orderDetails: details});
+  expect(first.status).toBe(201);
+  expect(first.body.data.status).toBe('pending');
+  expect(second.body.data.id).toBe(first.body.data.id);
+  expect(await repo.all()).toHaveLength(1);
+});
+test('demo completes without MongoDB and produces a real, clearly marked PDF', async () => {
+  const {body} = await draft();
+  await workflow.run(body.data.id);
+  const item = await repo.get(body.data.id);
+  expect(item.status).toBe('completed');
+  expect(item.pickupScheduled).toBeUndefined();
+  const result = await request(app).get(item.shippingLabelUrl);
+  expect(result.status).toBe(200);
+  expect(result.headers['content-type']).toContain('application/pdf');
+  expect(result.body.subarray(0, 4).toString()).toBe('%PDF');
+});
+test('missing live setup requires action instead of fabricating success', async () => {
+  jest
+    .spyOn(LiveBrowserAgent, 'processReturn')
+    .mockResolvedValue({actionRequired: 'Retailer login required'});
+  const item = await repo.create(details, 'return this', 'live');
+  await workflow.run(item.id);
+  const result = await repo.get(item.id);
+  expect(result.status).toBe('action_required');
+  expect(result.confirmationNumber).toBeUndefined();
+  expect(result.shippingLabelUrl).toBeUndefined();
+});
+test('retailer confirmation persists; retrying shipping never submits a second retailer return', async () => {
+  const automate = jest
+    .spyOn(LiveBrowserAgent, 'processReturn')
+    .mockResolvedValue({confirmationNumber: 'REAL-123'});
+  const item = await repo.create(details, 'return this', 'live');
+  await workflow.run(item.id);
+  expect((await repo.get(item.id)).status).toBe('action_required');
+  process.env.SHIPPING_ADAPTER_URL = 'https://adapter.example';
+  jest
+    .spyOn(Provider, 'label')
+    .mockRejectedValueOnce(new Error('Carrier unavailable'))
+    .mockResolvedValue({
+      shippingLabelUrl: 'https://carrier.example/label.pdf',
+      trackingNumber: 'T1',
+      trackingUrl: 'https://carrier.example/T1',
+      carrier: 'UPS',
+    });
+  await workflow.run(item.id);
+  expect((await repo.get(item.id)).status).toBe('failed');
+  await workflow.run(item.id);
+  expect((await repo.get(item.id)).status).toBe('completed');
+  expect(automate).toHaveBeenCalledTimes(1);
+});
+test('uncertain retailer failure is visible and does not create a label', async () => {
+  jest
+    .spyOn(LiveBrowserAgent, 'processReturn')
+    .mockRejectedValue(new Error('Timeout'));
+  const item = await repo.create(details, 'return this', 'live');
+  await workflow.run(item.id);
+  const result = await repo.get(item.id);
+  expect(result.status).toBe('failed');
+  expect(result.errorMessage).toContain('avoid duplicates');
+  expect(result.shippingLabelUrl).toBeUndefined();
+});
+test('restart restores records and flags interrupted processing', async () => {
+  const item = await repo.create(details, 'return this', 'live');
+  await repo.update(item.id, {status: 'processing'});
+  const restored = new Repository(repo.filename);
+  await new Workflow(restored).recover();
+  expect((await restored.get(item.id)).status).toBe('action_required');
+});
+test('concurrent updates preserve every progress step', async () => {
+  const item = await repo.create(details, 'return this', 'live');
+  await Promise.all(
+    Array.from({length: 10}, (_, i) =>
+      repo.update(
+        item.id,
+        {},
+        {title: String(i), description: 'step', completed: true},
+      ),
+    ),
+  );
+  expect((await repo.get(item.id)).progressSteps).toHaveLength(10);
+});
+test('pickup is stored only when the courier returns confirmation', async () => {
+  const item = await repo.create(details, 'return this', 'live');
+  await repo.update(item.id, {
+    shippingLabelUrl: 'https://carrier.example/label.pdf',
+    trackingNumber: 'T1',
+  });
+  jest
+    .spyOn(Provider, 'pickup')
+    .mockRejectedValueOnce(new Error('Courier unavailable'))
+    .mockResolvedValue({
+      pickupConfirmation: 'P1',
+      pickupScheduled: '2030-01-01T10:00:00Z',
+    });
+  const payload = {address: '123 Main St', date: '2030-01-01T10:00:00Z'};
+  expect(
+    (await request(app).post(`/api/returns/${item.id}/pickup`).send(payload))
+      .status,
+  ).toBe(502);
+  expect((await repo.get(item.id)).pickupScheduled).toBeUndefined();
+  const result = await request(app)
+    .post(`/api/returns/${item.id}/pickup`)
+    .send(payload);
+  expect(result.body.data.pickupConfirmation).toBe('P1');
+});
+test('inbound email authenticates, deduplicates, and creates a reviewable draft', async () => {
+  process.env.INBOUND_EMAIL_SECRET = 'test-secret';
+  const payload = {
+    eventId: 'mail-1',
+    text: 'Amazon\nOrder #12345\nEmail: buyer@example.com',
+  };
+  expect(
+    (await request(app).post('/api/email/inbound').send(payload)).status,
+  ).toBe(401);
+  const result = await request(app)
+    .post('/api/email/inbound')
+    .set('X-Inbound-Secret', 'test-secret')
+    .send(payload);
+  await request(app)
+    .post('/api/email/inbound')
+    .set('X-Inbound-Secret', 'test-secret')
+    .send(payload);
+  expect(result.body.data.status).toBe('pending');
+  expect(await repo.all()).toHaveLength(1);
+});
+test('personal API token protects history and label downloads', async () => {
+  process.env.API_TOKEN = 'private';
+  expect((await request(app).get('/api/returns')).status).toBe(401);
+  expect(
+    (
+      await request(app)
+        .get('/api/returns')
+        .set('Authorization', 'Bearer private')
+    ).status,
+  ).toBe(200);
+});
+test('invalid fields and unsafe manual label URLs are rejected', async () => {
+  expect(
+    (
+      await request(app)
+        .post('/api/returns')
+        .send({orderDetails: {orderId: '1', retailer: 'Unknown'}})
+    ).status,
+  ).toBe(400);
+  const {body} = await draft();
+  expect(
+    (
+      await request(app).post(`/api/returns/${body.data.id}/received`).send({
+        confirmationNumber: 'C1',
+        shippingLabelUrl: 'javascript:alert(1)',
+      })
+    ).status,
+  ).toBe(400);
+});
+test('demo mode must be explicitly enabled', async () => {
+  delete process.env.ENABLE_DEMO;
+  expect((await draft()).status).toBe(400);
+});
+
+test('forwarded draft details can be corrected before confirmation', async () => {
+  const {body} = await draft();
+  const result = await request(app)
+    .post(`/api/returns/${body.data.id}/edit`)
+    .send({
+      orderDetails: {...details, orderId: 'CORRECT-123'},
+      instruction: 'return the headphones',
+    });
+  expect(result.status).toBe(200);
+  expect(result.body.data.orderId).toBe('CORRECT-123');
+  await workflow.run(body.data.id);
+  expect(
+    (
+      await request(app)
+        .post(`/api/returns/${body.data.id}/edit`)
+        .send({orderDetails: details, instruction: 'change'})
+    ).status,
+  ).toBe(409);
+});

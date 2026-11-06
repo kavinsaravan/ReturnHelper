@@ -1,142 +1,81 @@
-/**
- * Email Parser Service
- * Extracts order information from confirmation emails
- */
+const retailers = require('../../../shared/retailers.json');
 
 class EmailParserService {
-  static async parseEmail(emailContent) {
-    if (!emailContent || emailContent.trim().length === 0) {
-      return null;
+  static async parseEmail(content) {
+    if (typeof content !== 'string' || !content.trim()) return null;
+    if (
+      /^MIME-Version:|^Content-Transfer-Encoding:|^Content-Type:.*multipart/im.test(
+        content,
+      )
+    ) {
+      const {simpleParser} = require('mailparser');
+      const parsed = await simpleParser(content, {
+        skipHtmlToText: false,
+        skipTextToHtml: true,
+        skipImageLinks: true,
+      });
+      content = `From: ${parsed.from?.text || ''}\nTo: ${parsed.to?.text || ''}\n${parsed.text || parsed.html || ''}`;
     }
-
-    try {
-      // Detect retailer
-      const retailer = this.detectRetailer(emailContent);
-
-      // Extract order ID
-      const orderId = this.extractOrderId(emailContent);
-
-      if (!orderId || !retailer) {
-        return null;
-      }
-
-      // Extract other details
-      const productName = this.extractProductName(emailContent);
-      const amount = this.extractAmount(emailContent);
-      const customerEmail = this.extractEmail(emailContent);
-      const orderUrl = this.extractOrderUrl(emailContent);
-
-      return {
-        orderId,
-        retailer,
-        productName,
-        amount,
-        customerEmail,
-        orderUrl,
-        purchaseDate: new Date().toISOString(),
-        rawEmailContent: emailContent
-      };
-    } catch (error) {
-      console.error('Error parsing email:', error);
-      return null;
-    }
+    // Plain text and HTML email bodies are both accepted. MIME decoding is handled at ingress.
+    const text = content
+      .replace(/<style[\s\S]*?<\/style>/gi, '')
+      .replace(/<script[\s\S]*?<\/script>/gi, '')
+      .replace(/<br\s*\/?\s*>|<\/(?:p|div|tr|li)>/gi, '\n')
+      .replace(/<[^>]*>/g, ' ')
+      .replace(/&nbsp;/g, ' ')
+      .replace(/&amp;/g, '&')
+      .split('\n')
+      .map((line) => line.trim())
+      .join('\n');
+    const sender = text.match(/^From:\s*([^\n]+)/im)?.[1] || '';
+    const sorted = [...retailers].sort(
+      (a, b) => b.domain.length - a.domain.length,
+    );
+    const retailer =
+      sorted.find((r) => sender.toLowerCase().includes(r.domain)) ||
+      sorted.find((r) => text.toLowerCase().includes(r.domain)) ||
+      sorted.find((r) =>
+        new RegExp(
+          `\\b${r.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`,
+          'i',
+        ).test(text),
+      );
+    const orderId = this.extractOrderId(text);
+    if (!orderId) return null;
+    const customerEmail =
+      text.match(
+        /^(?:billing\s+email|customer\s+email|email)\s*:\s*(?:[^<\n]*<)?([\w.+%-]+@[\w.-]+\.[a-z]{2,})/im,
+      )?.[1] ||
+      text.match(/^To:\s*(?:[^<\n]*<)?([\w.+%-]+@[\w.-]+\.[a-z]{2,})/im)?.[1];
+    const productName = text
+      .match(/^(?:product|item)\s*:\s*(.+)$/im)?.[1]
+      ?.trim();
+    const total = text.match(
+      /^(?:order\s+)?(?:total|amount)\s*:\s*\$?([\d,]+(?:\.\d{1,2})?)/im,
+    )?.[1];
+    const purchaseDate = text.match(
+      /^(?:order date|purchase date)\s*:\s*(.+)$/im,
+    )?.[1];
+    return {
+      orderId,
+      retailer: retailer?.name || 'Unknown Retailer',
+      productName,
+      amount: total ? Number(total.replace(/,/g, '')) : undefined,
+      customerEmail,
+      purchaseDate:
+        purchaseDate && !isNaN(Date.parse(purchaseDate))
+          ? new Date(purchaseDate).toISOString()
+          : undefined,
+      orderUrl: retailer?.portalUrl,
+      rawEmailContent: content,
+    };
   }
-
-  static detectRetailer(content) {
-    const lowerContent = content.toLowerCase();
-
-    const retailers = [
-      { name: 'Amazon', patterns: ['amazon', 'amazon.com', 'amzn'] },
-      { name: 'Target', patterns: ['target', 'target.com'] },
-      { name: 'Walmart', patterns: ['walmart', 'walmart.com'] },
-      { name: 'Best Buy', patterns: ['best buy', 'bestbuy'] },
-      { name: 'Apple', patterns: ['apple', 'apple.com', 'apple store'] },
-      { name: 'Nike', patterns: ['nike', 'nike.com'] },
-      { name: 'Adidas', patterns: ['adidas', 'adidas.com'] },
-      { name: 'Zara', patterns: ['zara', 'zara.com'] },
-      { name: 'H&M', patterns: ['h&m', 'hm.com'] },
-      { name: 'ASOS', patterns: ['asos', 'asos.com'] },
-    ];
-
-    for (const retailer of retailers) {
-      for (const pattern of retailer.patterns) {
-        if (lowerContent.includes(pattern)) {
-          return retailer.name;
-        }
-      }
-    }
-
-    return 'Unknown Retailer';
-  }
-
-  static extractOrderId(content) {
-    // "Confirmation #…" before any generic "order …" match so
-    // "Order Confirmation #12345" yields 12345, not "Confirmation".
-    const patterns = [
-      /confirmation\s*#?\s*:?\s*([A-Z0-9-]+)/i,
-      /order\s*number\s*:?\s*([A-Z0-9-]+)/i,
-      /order\s*id\s*:?\s*([A-Z0-9-]+)/i,
-      /order[^\n]{0,160}#\s*([A-Z0-9-]+)/i,
-      /#([A-Z0-9]{10,})/,
-    ];
-
-    for (const pattern of patterns) {
-      const match = content.match(pattern);
-      if (match && match[1]) {
-        return match[1].trim();
-      }
-    }
-
-    return null;
-  }
-
-  static extractProductName(content) {
-    const patterns = [
-      /product\s*:?\s*(.+?)(?:\n|$)/i,
-      /item\s*:?\s*(.+?)(?:\n|$)/i,
-    ];
-
-    for (const pattern of patterns) {
-      const match = content.match(pattern);
-      if (match && match[1]) {
-        return match[1].trim();
-      }
-    }
-
-    return undefined;
-  }
-
-  static extractAmount(content) {
-    const patterns = [
-      /total\s*:?\s*\$?([\d,]+\.?\d*)/i,
-      /amount\s*:?\s*\$?([\d,]+\.?\d*)/i,
-      /\$\s*([\d,]+\.?\d{2})/,
-    ];
-
-    for (const pattern of patterns) {
-      const match = content.match(pattern);
-      if (match && match[1]) {
-        const amount = parseFloat(match[1].replace(/,/g, ''));
-        if (!isNaN(amount)) {
-          return amount;
-        }
-      }
-    }
-
-    return undefined;
-  }
-
-  static extractEmail(content) {
-    const emailPattern = /([a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,})/;
-    const match = content.match(emailPattern);
-    return match ? match[1] : undefined;
-  }
-
-  static extractOrderUrl(content) {
-    const urlPattern = /(https?:\/\/[^\s]+order[^\s]*)/i;
-    const match = content.match(urlPattern);
-    return match ? match[1] : undefined;
+  static extractOrderId(text) {
+    // Require a digit so headings such as “Order Confirmation” cannot become an ID.
+    const match = text.match(
+      /\b(?:order\s+(?:confirmation|number|id)|confirmation(?:\s+number)?|order)\s*[:#]?\s*([a-z0-9-]*\d[a-z0-9-]*)\b/i,
+    );
+    return match?.[1] || null;
   }
 }
-
 module.exports = EmailParserService;

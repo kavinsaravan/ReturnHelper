@@ -1,247 +1,115 @@
 # ReturnsRunner
 
-An AI-powered mobile application that automates the entire process of returning online purchases. Simply forward your order confirmation email and say "return this" - the agent handles everything else.
+A React Native app for managing e-commerce returns on iOS, Android, and web. Paste or upload an order email, review its extracted details, confirm processing, follow progress, download a label, and request a courier pickup.
 
-## Features
+## Features and integration boundaries
 
-- **Email Parsing**: Automatically extract order details from confirmation emails
-- **AI Agent**: Intelligent automation that navigates retailer return portals
-- **Form Automation**: Automatically fills out return forms
-- **Shipping Labels**: Generate and download return shipping labels
-- **Courier Scheduling**: Schedule pickup with delivery services
-- **Progress Tracking**: Real-time updates on your return status
-- **Multi-Retailer Support**: Works with 50+ major retailers including Amazon, Target, Walmart, Best Buy, and more
+| Feature | Implementation |
+| --- | --- |
+| Cross-platform app | Shared React Native screens, reusable UI components, React Navigation stack and bottom tabs; Expo native projects |
+| State and persistence | Redux Toolkit async state; AsyncStorage cache; durable backend JSON repository with atomic writes |
+| Start, track, confirm | Reviewable drafts, explicit confirmation, progress timeline, errors, manual resolution, retries, label download, shipment tracking |
+| Email parsing | Deterministic parsing plus optional OpenAI Responses structured extraction; editable results; plain text, HTML and MIME `.eml` uploads |
+| Forwarded emails | Authenticated, idempotent inbound webhook creates drafts for confirmation; connect an email provider using the envelope in `backend/README.md` |
+| AI navigation and form automation | OpenAI plans actions from a live page’s visible controls; Puppeteer executes bounded actions on approved retailer domains; login/CAPTCHA/2FA and ambiguous cases require manual action |
+| Retailers | 60 retailer directory entries. All use the configurable live AI workflow or retailer adapter. Directory coverage is **not** a claim of verified unattended automation on 60 live sites. |
+| Shipping labels | Capture a retailer-issued label or request one from your configured shipping adapter. Labels are not fabricated. |
+| Courier pickup | Explicit address/date review; adapter booking; scheduled status requires a courier confirmation ID |
+| Progress | Active polling, foreground refresh, durable timeline, shipment refresh through the shipping adapter |
+| Demo | Explicit opt-in on server and client; valid sample PDF marked NOT VALID FOR SHIPPING; no real returns or bookings |
+| Tests | Jest unit/API tests and React Native Testing Library component tests for state, API failures, and key screens |
 
-## How It Works
+OpenAI keys, adapter tokens, carrier accounts, and an inbound email provider are deployment configuration, not bundled credentials. Retailer policies, sessions and access controls vary. The app reports missing setup and required manual steps instead of claiming a return succeeded. No CAPTCHA bypass, retailer credential storage, or automatic 2FA handling is included.
 
-1. **Forward Email**: Send your order confirmation email or paste it into the app
-2. **AI Takes Over**: The agent navigates to the retailer's return portal
-3. **Automated Processing**: Forms are filled out automatically
-4. **Get Label**: Receive your shipping label instantly
-5. **Schedule Pickup**: Courier pickup is scheduled automatically
+## Run locally
 
-## Screenshots
+Use Node.js 20+ (Node 22 LTS recommended).
 
-### Home Screen
-The landing page with an overview of the service and quick access to start a return.
-
-### Email Input
-Paste your order confirmation email or upload it from your device.
-
-### Returns Dashboard
-View all your returns in one place with real-time status updates.
-
-### Return Details
-Track the progress of your return with detailed timeline and shipping information.
-
-## Architecture
-
-### Frontend (React Native)
-- **App.tsx**: Main navigation setup
-- **Screens**:
-  - `HomeScreen.tsx`: Landing page with feature overview
-  - `EmailInputScreen.tsx`: Email input and return initiation
-  - `ReturnsDashboardScreen.tsx`: List of all returns
-  - `ReturnDetailsScreen.tsx`: Detailed view of a single return
-
-### Services
-- **EmailParser**: Extracts order information from confirmation emails
-- **ReturnsAgent**: Orchestrates the entire return process
-- **RetailerAutomation**: Handles retailer-specific return workflows
-- **ReturnsStorage**: Manages local data persistence
-
-### Types
-- **ReturnRequest**: Main data model for returns
-- **OrderDetails**: Extracted order information
-- **ProgressStep**: Timeline updates for return progress
-
-## Tech Stack
-
-- **React Native**: Cross-platform mobile development
-- **TypeScript**: Type-safe code
-- **React Navigation**: Navigation and routing
-- **AsyncStorage**: Local data persistence
-- **Axios**: HTTP client for API calls
-
-## Installation
-
-### Prerequisites
-- Node.js >= 18
-- npm or yarn
-- React Native development environment setup
-  - For iOS: Xcode and CocoaPods
-  - For Android: Android Studio and SDK
-
-### Setup
-
-1. **Clone the repository**
 ```bash
-git clone <repository-url>
-cd ReturnsRunner
+npm ci
+npm --prefix backend ci --ignore-scripts
+npm run setup:env
+# Edit backend/.env.local. ENABLE_DEMO=true enables the optional demonstration workflow.
+npm run dev
 ```
 
-2. **Install dependencies**
+Open http://localhost:3000. The web development server proxies `/api` to port 5000. Backend storage defaults to `backend/data/returns.json` (ignored by Git). No MongoDB is required. Use one API process with this repository; deploy a transactional database repository before using multiple workers.
+
+### Mobile
+
 ```bash
-npm install
+npm run native:generate  # generates/refreshes ios and android projects when needed
+npm run ios             # requires Xcode and CocoaPods
+npm run android         # requires Android SDK / emulator
 ```
 
-3. **Install iOS dependencies** (Mac only)
+The shared root app is `App.tsx`; `index.web.js` imports it explicitly. `App.web.tsx` re-exports it. In Settings, use your computer’s LAN URL for a physical device, `http://10.0.2.2:5000` for Android emulator, or `http://localhost:5000` for iOS simulator. Bind the backend to your LAN with `HOST=0.0.0.0` only on a trusted development network. Use HTTPS and an API token for remote access.
+
+## Using the app
+
+1. Choose **Start a return**, paste an email or upload a `.txt`, `.html`, or `.eml` file under 1 MB.
+2. Choose deterministic extraction or opt into OpenAI parsing. You can enter an order manually after a parsing error.
+3. Edit the order number, buyer email, product and return instruction. Select the retailer from the searchable directory.
+4. Save the draft, then review and **Confirm and start return**. For a sample run, enable demo mode on both server and form.
+5. Open **My returns** for status and timelines. Processing refreshes automatically while the app is foregrounded.
+6. Resolve login or other required steps on the retailer’s site. Record an existing confirmation before retrying an uncertain run to avoid duplicate submissions.
+7. Download the retailer/carrier label. If carrier tracking is available, refresh shipment status or open the provider tracking URL.
+8. Review a pickup address/date and confirm booking. The app shows a scheduled pickup only after the courier acknowledges it.
+
+`completed` means the return is ready to ship; it does not imply receipt by the retailer or that a refund was issued. Other states are `pending`, `processing`, `action_required`, and `failed`.
+
+## Live integrations
+
+Set `OPENAI_API_KEY` and `OPENAI_MODEL` on the backend. Choose a Responses-compatible model with structured output support. The API sends `store: false`. AI email parsing is opt-in; live browser automation sends order details and observed retailer-page content to OpenAI. Email/page content is treated as data rather than trusted instructions.
+
+Optionally configure `RETAILER_PORTALS_JSON` with known return URLs within each retailer’s approved domain. Without it the agent starts at the directory homepage. Browser sessions are isolated per run and closed afterward. Interactive login is completed manually in your own retailer session; the app can record its confirmation.
+
+Alternatively configure `RETAILER_ADAPTER_URL` and `RETAILER_ADAPTER_TOKEN` for a retailer integration gateway. Configure `SHIPPING_ADAPTER_URL` / `SHIPPING_ADAPTER_TOKEN` for labels, pickup and tracking. See [backend adapter contracts](backend/README.md). Integration availability is visible under Settings → Check integrations.
+
+For browser automation, install Chromium once:
+
 ```bash
-cd ios && pod install && cd ..
+cd backend
+npx puppeteer browsers install chrome
 ```
 
-4. **Start Metro bundler**
+A shipping adapter must implement the carrier’s API and return real confirmations. The app does not turn an API key into support for every carrier automatically. A 60-retailer live validation campaign and carrier sandbox/account configuration are required before claiming production-wide support.
+
+## Persistence and resilience
+
+- Redux caches return records and the API URL using a versioned AsyncStorage schema. Loading, saving and refresh failures are visible and retryable; a failed refresh retains cached history.
+- The API token stays in memory and must be re-entered after restarting. Provider keys never reach the app. Email bodies are excluded from persisted return records.
+- Backend writes are serialized and atomic. Restarting changes interrupted processing into a manual-attention state instead of blindly repeating a submission.
+- Draft creation, inbound emails, label requests and pickup requests use idempotency keys. Retailer confirmation is saved before requesting shipping, so a label retry does not resubmit the return.
+- HTTP requests have timeouts. Background polling stops while the app is inactive. Cached history can be viewed offline; live operations require connectivity.
+
+## Development and tests
+
 ```bash
-npm start
-```
-
-5. **Run on iOS**
-```bash
-npm run ios
-```
-
-6. **Run on Android**
-```bash
-npm run android
-```
-
-## Usage
-
-### Starting a Return
-
-1. Open the app
-2. Tap "Start a Return"
-3. Paste your order confirmation email or upload the email file
-4. Optionally customize your instruction (default is "return this")
-5. Tap "Start Return Process"
-6. The AI agent will process your return automatically
-
-### Tracking Returns
-
-1. Navigate to "My Returns" from the home screen
-2. View all your returns with their current status
-3. Tap on any return to see detailed progress
-4. Download shipping labels when ready
-5. Track your shipment through the integrated tracking link
-
-### Return Statuses
-
-- **Pending**: Return request received, waiting to process
-- **Processing**: Agent is actively working on your return
-- **Completed**: All steps completed, ready to ship
-- **Failed**: An error occurred (see error details for more info)
-
-## Supported Retailers
-
-### Currently Supported (with dedicated automation)
-- Amazon
-- Target
-- Walmart
-- Best Buy
-- Apple
-- Nike
-- Adidas
-- Zara
-- H&M
-- ASOS
-
-
-## Backend Integration (Future)
-
-The current implementation is a frontend-only prototype. For production deployment, you would need:
-
-### Backend Services
-- **Email Processing Service**: Handle forwarded emails via dedicated email address
-- **Web Automation Service**: Run Puppeteer/Playwright for browser automation
-- **API Gateway**: Coordinate between services
-- **Database**: Store user accounts and return history
-- **Notification Service**: Push notifications for status updates
-
-### Web Automation
-The `RetailerAutomation` service would be implemented using:
-- **Puppeteer/Playwright**: Headless browser automation
-- **OCR Services**: Extract text from images/PDFs
-- **AI/ML Models**: Intelligent form detection and filling
-- **CAPTCHA Solving**: Handle security challenges
-
-### Shipping Integration
-- **USPS API**: Generate labels and schedule pickups
-- **UPS API**: Track shipments and manage pickups
-- **FedEx API**: Label generation and tracking
-- **Courier APIs**: Local delivery service integration
-
-### Security Considerations
-- **Encrypted Storage**: Store user credentials securely
-- **OAuth Integration**: Use retailer OAuth when available
-- **2FA Support**: Handle two-factor authentication
-- **Data Privacy**: Comply with privacy regulations
-- **Secure Communication**: HTTPS/TLS for all API calls
-
-## Development
-
-### Project Structure
-```
-ReturnsRunner/
-├── App.tsx                 # Main app component
-├── src/
-│   ├── screens/           # All screen components
-│   │   ├── HomeScreen.tsx
-│   │   ├── EmailInputScreen.tsx
-│   │   ├── ReturnsDashboardScreen.tsx
-│   │   └── ReturnDetailsScreen.tsx
-│   ├── services/          # Business logic
-│   │   ├── EmailParser.ts
-│   │   ├── ReturnsAgent.ts
-│   │   ├── RetailerAutomation.ts
-│   │   └── ReturnsStorage.ts
-│   ├── types/             # TypeScript types
-│   │   └── ReturnRequest.ts
-│   └── utils/             # Utility functions
-├── package.json
-├── tsconfig.json
-└── README.md
-```
-
-### Adding a New Retailer
-
-1. **Update EmailParser** (src/services/EmailParser.ts)
-   - Add retailer to detection patterns
-   - Handle retailer-specific email formats
-
-2. **Update RetailerAutomation** (src/services/RetailerAutomation.ts)
-   - Add new handler method (e.g., `handleNewRetailer`)
-   - Register in `initializeRetailers()`
-   - Implement automation steps
-
-3. **Test**
-   - Create test email samples
-   - Verify parsing and automation
-
-### Testing
-
-Run tests:
-```bash
-npm test
-```
-
-Lint code:
-```bash
+npm run typecheck
 npm run lint
+npm test
+npm run test:backend
+npm run build:web
 ```
 
-### Building for Production
+Tests exercise parser regressions, Redux persistence and recovery, API/network errors, draft review and confirmation, failed-return UI, duplicate requests, interrupted processing, real PDF output, provider validation, inbound authentication and carrier failures. Provider/AI calls are mocked in automated tests; passing them does not certify live retailer compatibility. Native builds require the platform toolchains.
 
-**iOS**:
-```bash
-cd ios
-xcodebuild -workspace ReturnsRunner.xcworkspace -scheme ReturnsRunner -configuration Release
+## Project structure
+
+```text
+App.tsx                    Shared navigation, Redux provider and foreground polling
+src/components/UI.tsx      Reusable accessible controls and states
+src/screens/               Home, email/order review, dashboard, details, settings
+src/store/                 Redux Toolkit thunks, reducers and AsyncStorage persistence
+src/api/                   Typed API client and authenticated label downloads
+shared/retailers.json       Shared retailer directory
+backend/src/app.js         API and inbound email endpoints
+backend/src/services/      Parsing, OpenAI, bounded browser agent, providers, workflow, repository
+backend/test/              API and service regression tests
+src/__tests__/             State, API and component tests
 ```
 
-**Android**:
-```bash
-cd android
-./gradlew assembleRelease
-```
+## Deployment scope
 
-
-
+This is a personal-backend application, not a multi-tenant account service. `API_TOKEN` is required in production; put the API behind HTTPS, protect the data volume, and restrict inbound adapter secrets. AsyncStorage and the JSON repository are not encrypted databases. Multi-user accounts, OAuth, push notifications, encrypted credential vaults and regulatory compliance require additional deployment-specific work. The app deliberately avoids storing retailer passwords. Existing mock HTML pages are historical fixtures, not live retailer integrations.

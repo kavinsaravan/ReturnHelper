@@ -1,275 +1,71 @@
-# ReturnsRunner Backend API
+# ReturnsRunner API
 
-Backend server for ReturnsRunner - AI-powered returns automation service.
+Express API for a personal returns workspace. Start with `npm ci --ignore-scripts`, copy `.env.example` to `.env.local`, and run `npm start`. The default listener is `127.0.0.1:5000`. `DATA_FILE` selects the JSON repository file. File permissions are restricted and writes are atomic; use one process per file. A storage failure stops startup instead of silently discarding history.
 
-## Features
+`API_TOKEN` protects `/api` using `Authorization: Bearer TOKEN`; production requires it. `/api/health` exposes only liveness. Incoming email has a separate secret. Terminate TLS at a trusted reverse proxy for remote use. This is a single-user workspace; do not distribute its token to unrelated users.
 
-- ✅ RESTful API with Express.js
-- ✅ MongoDB integration (with in-memory fallback)
-- ✅ Email parsing service
-- ✅ Returns processing automation
-- ✅ Web automation (Puppeteer ready)
-- ✅ CORS enabled
-- ✅ Error handling
-- ✅ Request logging
+## Endpoints
 
-## Quick Start
+Responses use `{success: true, data: ...}` or `{error: "message"}`. Validation failures return 400/422, missing records 404, state conflicts 409, unavailable configuration 503 and provider failures 502.
 
-### 1. Install Dependencies
+| Method | Path | Purpose |
+| --- | --- | --- |
+| GET | `/api/capabilities` | Configured integration availability |
+| GET | `/api/retailers` | Retailer directory |
+| POST | `/api/email/parse` | `{emailContent, useAI: false}` → editable order |
+| POST | `/api/email/inbound` | Authenticated forwarded email → pending draft |
+| GET | `/api/returns` | History |
+| POST | `/api/returns` | `{orderDetails, instruction, mode: "live"}` → draft; optional `Idempotency-Key` header |
+| GET | `/api/returns/:id` | Status, timeline, label and shipping metadata |
+| POST | `/api/returns/:id/edit` | Correct a pending draft’s `{orderDetails, instruction}` |
+| POST | `/api/returns/:id/confirm` | Confirm draft and start asynchronous processing |
+| POST | `/api/returns/:id/retry` | Retry failed/action-required processing |
+| POST | `/api/returns/:id/received` | Record an existing `{confirmationNumber, shippingLabelUrl?}` from manual retailer processing |
+| POST | `/api/returns/:id/pickup` | `{address, date}` → provider-confirmed pickup |
+| POST | `/api/returns/:id/tracking` | Refresh carrier shipment status |
+| GET | `/api/returns/:id/label` | Clearly marked demo PDF; live labels use their carrier URLs |
+| DELETE | `/api/returns/:id` | Delete a non-processing local record, not the retailer return |
 
-```bash
-npm install
+## Configurable provider gateway contracts
+
+Adapter URLs and tokens are configured only by the server administrator. Each adapter POST uses a bearer token, JSON, a stable `Idempotency-Key`, a timeout, and no redirects. Production adapter URLs must be HTTPS. Secrets and upstream error bodies are not returned to the client.
+
+### Retailer adapter
+
+`POST ${RETAILER_ADAPTER_URL}/returns` receives `{return: record}` including reviewed order fields and user instruction. Return either:
+
+```json
+{"confirmationNumber":"ACTUAL-RETAILER-ID","shippingLabelUrl":"https://retailer.example/label.pdf","returnInstructions":"Pack the item and use this prepaid label."}
 ```
 
-### 2. Configure Environment
+or `{ "actionRequired": "Complete account verification on the retailer site." }`. Confirmation must come from a successful retailer submission, never a generated fallback. A missing label triggers the configured shipping adapter or a manual label step. The built-in live browser agent is used when this adapter is absent.
 
-Copy `.env` and configure as needed:
+### Shipping adapter
 
-```bash
-# The default .env works without MongoDB
-# Server will run with in-memory storage
-```
+Implement these vendor-independent gateway operations using your chosen carrier APIs:
 
-### 3. Start Server
+- `POST /labels`, body `{return: record}`. Return `{labelUrl, trackingNumber, carrier, trackingUrl}`. Both URLs must use HTTPS; all four fields are required. The gateway must determine valid origin/destination, package dimensions and retailer postage policy or reject with a useful error. Never buy unnecessary postage when the retailer supplies a prepaid label.
+- `POST /pickups`, body `{return: record, address, date}`. Return `{confirmationId, scheduledAt}` only after the carrier books the pickup. `scheduledAt` must be a valid timestamp. Enforce idempotency before charging/booking.
+- `POST /tracking`, body `{return: record}`. Return `{status: "In transit"}` from actual carrier tracking data.
 
-```bash
-# Development mode with auto-reload
-npm run dev
+Non-2xx upstream responses stop that step. Shipping retries reuse the persisted retailer confirmation; they do not submit another retailer return. If a browser run fails after a possibly submitted return, verify the retailer’s state manually before retrying.
 
-# Production mode
-npm start
-```
+### Incoming email adapter
 
-The server will start at `http://localhost:5000`
+Configure an inbound email provider to verify its own webhook signature, decode its payload, and POST this envelope:
 
-## API Endpoints
-
-### Health Check
-```
-GET /api/health
-```
-
-Returns server status and database connection state.
-
-### Returns Management
-
-**Create Return**
-```
-POST /api/returns
+```http
+POST /api/email/inbound
+X-Inbound-Secret: YOUR_SHARED_SECRET
 Content-Type: application/json
-
-{
-  "orderDetails": {
-    "orderId": "ORD123456",
-    "retailer": "Amazon",
-    "productName": "Product Name",
-    "amount": 99.99
-  },
-  "instruction": "return this"
-}
 ```
 
-**Get All Returns**
-```
-GET /api/returns
-```
-
-**Get Return by ID**
-```
-GET /api/returns/:id
+```json
+{"eventId":"provider-unique-message-id","text":"From: orders@retailer.example\nTo: buyer@example.com\nOrder #12345\n..."}
 ```
 
-**Update Return Status**
-```
-PATCH /api/returns/:id/status
+The backend verifies `INBOUND_EMAIL_SECRET`, deduplicates by event ID, parses the order, and creates a pending draft. It does not execute instructions embedded in email or start an unreviewed return. Use a dedicated personal inbound address. Provider signature verification belongs in the provider-specific adapter; the envelope secret authenticates that adapter to this API.
 
-{
-  "status": "completed",
-  "progressStep": {
-    "title": "Step Title",
-    "description": "Step description",
-    "completed": true
-  }
-}
-```
+## Tests
 
-**Delete Return**
-```
-DELETE /api/returns/:id
-```
-
-### Email Processing
-
-**Parse Email**
-```
-POST /api/email/parse
-Content-Type: application/json
-
-{
-  "emailContent": "Your order confirmation email text here..."
-}
-```
-
-## Architecture
-
-```
-backend/
-├── src/
-│   ├── server.js              # Main server file
-│   ├── routes/               # API routes
-│   │   ├── health.js
-│   │   ├── returns.js
-│   │   └── email.js
-│   ├── controllers/          # Request handlers
-│   │   ├── returnsController.js
-│   │   └── emailController.js
-│   ├── services/             # Business logic
-│   │   ├── EmailParserService.js
-│   │   ├── ReturnsProcessingService.js
-│   │   └── WebAutomationService.js
-│   ├── models/               # Database models
-│   │   └── Return.js
-│   └── config/               # Configuration files
-├── .env                      # Environment variables
-└── package.json              # Dependencies
-```
-
-## Environment Variables
-
-```env
-# Server
-PORT=5000
-NODE_ENV=development
-FRONTEND_URL=http://localhost:3000
-
-# Database (optional)
-MONGODB_URI=mongodb://localhost:27017/returnsrunner
-
-# Shipping APIs (for production)
-USPS_API_KEY=
-UPS_API_KEY=
-FEDEX_API_KEY=
-```
-
-## Database
-
-### With MongoDB
-
-1. Install MongoDB locally or use MongoDB Atlas
-2. Set `MONGODB_URI` in `.env`
-3. Server will connect automatically
-
-### Without MongoDB
-
-- Server runs with in-memory storage
-- Data persists only while server is running
-- Perfect for development and testing
-
-## Development
-
-### Install Nodemon (for auto-reload)
-
-```bash
-npm install -g nodemon
-npm run dev
-```
-
-### Testing API with cURL
-
-```bash
-# Health check
-curl http://localhost:5000/api/health
-
-# Create return
-curl -X POST http://localhost:5000/api/returns \
-  -H "Content-Type: application/json" \
-  -d '{
-    "orderDetails": {
-      "orderId": "TEST123",
-      "retailer": "Amazon",
-      "productName": "Test Product",
-      "amount": 49.99
-    },
-    "instruction": "return this"
-  }'
-
-# Get all returns
-curl http://localhost:5000/api/returns
-```
-
-## Production Deployment
-
-### 1. Set Environment Variables
-
-```env
-NODE_ENV=production
-MONGODB_URI=<your_production_mongodb_uri>
-PORT=5000
-```
-
-### 2. Install Production Dependencies
-
-```bash
-npm install --production
-```
-
-### 3. Start Server
-
-```bash
-npm start
-```
-
-### 4. Deploy to Cloud
-
-**Heroku:**
-```bash
-heroku create
-git push heroku main
-```
-
-**Railway:**
-```bash
-railway init
-railway up
-```
-
-**AWS/GCP/Azure:**
-Follow their Node.js deployment guides.
-
-## Web Automation (Puppeteer)
-
-The server is ready for web automation but currently uses simulated results.
-
-To enable real automation:
-
-1. Uncomment Puppeteer code in `services/WebAutomationService.js`
-2. Add retailer credentials securely (use environment variables)
-3. Implement login flows for each retailer
-4. Handle CAPTCHAs and 2FA
-
-## Security Considerations
-
-- [ ] Add API authentication (JWT)
-- [ ] Rate limiting
-- [ ] Input validation
-- [ ] Secure credential storage
-- [ ] HTTPS in production
-- [ ] Environment variable encryption
-
-## Contributing
-
-1. Fork the repository
-2. Create a feature branch
-3. Make your changes
-4. Test thoroughly
-5. Submit a pull request
-
-## License
-
-MIT
-
-## Support
-
-For issues or questions:
-- Open an issue on GitHub
-- Email: support@returnsrunner.com
+`npm test` runs API integration, parser, provider and workflow tests. Test repositories use isolated temporary directories. No paid OpenAI, shipping, or retailer operations are invoked. Native clients and web share the API.

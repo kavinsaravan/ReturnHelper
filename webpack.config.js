@@ -1,7 +1,8 @@
 const path = require('path');
+const webpack = require('webpack');
 const HtmlWebpackPlugin = require('html-webpack-plugin');
 
-module.exports = {
+module.exports = (_env, argv = {}) => ({
   entry: './index.web.js',
   output: {
     path: path.resolve(__dirname, 'dist'),
@@ -30,8 +31,10 @@ module.exports = {
         use: {
           loader: 'babel-loader',
           options: {
+            babelrc: false,
+            configFile: false,
             presets: [
-              '@babel/preset-env',
+              ['@babel/preset-env', {loose: true}],
               '@babel/preset-react',
               '@babel/preset-typescript',
             ],
@@ -45,15 +48,25 @@ module.exports = {
     ],
   },
   resolve: {
-    extensions: ['.web.tsx', '.web.ts', '.web.js', '.tsx', '.ts', '.js', '.jsx'],
+    extensions: [
+      '.web.tsx',
+      '.web.ts',
+      '.web.js',
+      '.tsx',
+      '.ts',
+      '.js',
+      '.jsx',
+    ],
     alias: {
       'react-native$': 'react-native-web',
-      '@react-native-async-storage/async-storage': require.resolve('./src/utils/AsyncStorage.web.js'),
     },
   },
   plugins: [
+    new webpack.DefinePlugin({
+      __DEV__: JSON.stringify(argv.mode !== 'production'),
+    }),
     new HtmlWebpackPlugin({
       template: './public/index.html',
     }),
   ],
-};
+});

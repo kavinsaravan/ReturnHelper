@@ -4,40 +4,40 @@ export interface ProgressStep {
   timestamp: string;
   completed: boolean;
 }
-
 export interface OrderDetails {
   orderId: string;
   retailer: string;
   productName?: string;
-  productId?: string;
   amount?: number;
-  purchaseDate?: string;
   customerEmail?: string;
-  customerName?: string;
+  purchaseDate?: string;
   orderUrl?: string;
 }
-
-export interface ReturnRequest {
+export type ReturnStatus =
+  'pending' | 'processing' | 'completed' | 'failed' | 'action_required';
+export interface ReturnRequest extends OrderDetails {
   id: string;
-  orderId: string;
-  retailer: string;
-  productName?: string;
-  amount?: number;
-  status: 'pending' | 'processing' | 'completed' | 'failed';
+  status: ReturnStatus;
+  mode: 'live' | 'demo';
+  instruction: string;
   createdAt: string;
   updatedAt: string;
+  progressSteps: ProgressStep[];
+  confirmedAt?: string;
+  confirmationNumber?: string;
+  shippingLabelUrl?: string;
   trackingNumber?: string;
   trackingUrl?: string;
   carrier?: string;
-  shippingLabelUrl?: string;
   pickupScheduled?: string;
+  pickupConfirmation?: string;
+  shipmentStatus?: string;
   returnInstructions?: string;
   errorMessage?: string;
-  progressSteps?: ProgressStep[];
-  rawEmailContent?: string;
+  actionRequired?: string;
 }
-
 export interface ReturnInitiationRequest {
   orderDetails: OrderDetails;
   instruction: string;
+  mode?: 'live' | 'demo';
 }

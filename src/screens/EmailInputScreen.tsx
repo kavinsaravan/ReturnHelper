@@ -1,323 +1,221 @@
 import React, {useState} from 'react';
-import {
-  View,
-  Text,
-  StyleSheet,
-  TouchableOpacity,
-  TextInput,
-  Alert,
-  ActivityIndicator,
-  ScrollView,
-  Platform,
-} from 'react-native';
-import {useNavigation} from '@react-navigation/native';
+import {Switch, Text, View} from 'react-native';
+import {useNavigation, useRoute, RouteProp} from '@react-navigation/native';
 import type {StackNavigationProp} from '@react-navigation/stack';
 import type {RootStackParamList} from '../../App';
-import {EmailParser} from '../services/EmailParser';
-import {ReturnsAgent} from '../services/ReturnsAgent';
-
-type EmailInputScreenNavigationProp = StackNavigationProp<
-  RootStackParamList,
-  'EmailInput'
->;
-
-const EmailInputScreen = () => {
-  const navigation = useNavigation<EmailInputScreenNavigationProp>();
-  const [emailContent, setEmailContent] = useState('');
-  const [returnInstruction, setReturnInstruction] = useState('return this');
-  const [isProcessing, setIsProcessing] = useState(false);
-  const [selectedFile, setSelectedFile] = useState<string | null>(null);
-
-  const handlePickDocument = async () => {
-    if (Platform.OS === 'web') {
-      Alert.alert(
-        'Not Supported on Web',
-        'File upload is only available on mobile apps. Please paste your email content instead.',
-      );
-      return;
-    }
-
-    // Note: DocumentPicker only works on native platforms
-    Alert.alert(
-      'Feature Coming Soon',
-      'File upload will be available in a future update. Please paste your email content for now.',
-    );
-  };
-
-  const handleSubmit = async () => {
-    if (!emailContent.trim() && !selectedFile) {
-      Alert.alert('Error', 'Please paste email content or select a file');
-      return;
-    }
-
-    setIsProcessing(true);
-
+import {
+  Page,
+  Title,
+  Copy,
+  Card,
+  Button,
+  Field,
+  Notice,
+  Loading,
+} from '../components/UI';
+import {api} from '../api/client';
+import {createReturn, performAction} from '../store';
+import {useAppDispatch, useAppSelector} from '../store/hooks';
+import {pickEmail} from '../services/filePicker';
+import retailers from '../../shared/retailers.json';
+import type {OrderDetails} from '../types/ReturnRequest';
+export default function EmailInputScreen() {
+  const navigation = useNavigation<StackNavigationProp<RootStackParamList>>();
+  const dispatch = useAppDispatch();
+  const route = useRoute<RouteProp<RootStackParamList, 'EmailInput'>>();
+  const {busy, error, items} = useAppSelector((s) => s.returns);
+  const existing = items.find(
+    (item) => item.id === route.params?.returnId && item.status === 'pending',
+  );
+  const [email, setEmail] = useState('');
+  const [useAI, setUseAI] = useState(false);
+  const [demo, setDemo] = useState(existing?.mode === 'demo');
+  const [parsing, setParsing] = useState(false);
+  const [localError, setError] = useState('');
+  const [details, setDetails] = useState<OrderDetails | null>(existing || null);
+  const [instruction, setInstruction] = useState(
+    existing?.instruction || 'return this',
+  );
+  const [search, setSearch] = useState('');
+  const [requestKey] = useState(
+    () => `draft-${Date.now()}-${Math.random().toString(36).slice(2)}`,
+  );
+  const patch = (key: keyof OrderDetails, value: string) =>
+    setDetails((d) => ({...d!, [key]: value}));
+  const parse = async () => {
+    setParsing(true);
+    setError('');
     try {
-      // Parse the email to extract order details
-      const emailParser = new EmailParser();
-      const orderDetails = await emailParser.parseEmail(emailContent);
-
-      if (!orderDetails) {
-        Alert.alert('Error', 'Could not parse order information from email');
-        setIsProcessing(false);
+      setDetails(await api.parse(email, useAI));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not parse email.');
+    } finally {
+      setParsing(false);
+    }
+  };
+  const upload = async () => {
+    try {
+      const text = await pickEmail();
+      if (text !== null) {
+        setEmail(text);
+        setDetails(null);
+        setError('');
+      }
+    } catch (e) {
+      setError(String(e));
+    }
+  };
+  const save = async () => {
+    if (!details) {
+      return;
+    }
+    setError('');
+    try {
+      if (existing) {
+        await dispatch(
+          performAction({
+            id: existing.id,
+            operation: 'edit',
+            payload: {orderDetails: details, instruction},
+          }),
+        ).unwrap();
+        navigation.navigate('ReturnDetails', {returnId: existing.id});
         return;
       }
-
-      // Initialize the returns agent
-      const agent = new ReturnsAgent();
-      const returnRequest = await agent.initiateReturn({
-        orderDetails,
-        instruction: returnInstruction,
-      });
-
-      setIsProcessing(false);
-
-      Alert.alert(
-        'Return Initiated!',
-        `Your return request has been submitted. Return ID: ${returnRequest.id}`,
-        [
-          {
-            text: 'View Details',
-            onPress: () =>
-              navigation.navigate('ReturnDetails', {
-                returnId: returnRequest.id,
-              }),
+      const item = await dispatch(
+        createReturn({
+          payload: {
+            orderDetails: details,
+            instruction,
+            mode: demo ? 'demo' : 'live',
           },
-          {
-            text: 'OK',
-            onPress: () => navigation.navigate('ReturnsDashboard'),
-          },
-        ],
-      );
-    } catch (error) {
-      setIsProcessing(false);
-      Alert.alert(
-        'Error',
-        'Failed to process return request. Please try again.',
-      );
-      console.error('Return processing error:', error);
+          key: requestKey,
+        }),
+      ).unwrap();
+      navigation.replace('ReturnDetails', {returnId: item.id});
+    } catch {
+      /* Redux error is shown below. */
     }
   };
-
   return (
-    <ScrollView style={styles.container}>
-      <View style={styles.content}>
-        <Text style={styles.title}>Forward Your Order Email</Text>
-        <Text style={styles.subtitle}>
-          Paste your order confirmation email or upload it from your device
-        </Text>
-
-        {/* Email Content Input */}
-        <View style={styles.inputSection}>
-          <Text style={styles.label}>Email Content</Text>
-          <TextInput
-            style={styles.emailInput}
+    <Page>
+      <Title>Start a return</Title>
+      <Copy>
+        Review extracted details before any retailer action. Email content is
+        sent to OpenAI only when AI parsing is enabled; live browser automation
+        also uses OpenAI for the order and retailer page.
+      </Copy>
+      {(localError || error) && <Notice message={localError || error || ''} />}
+      {!details ? (
+        <>
+          <Field
+            label="Order confirmation email"
+            value={email}
+            onChangeText={setEmail}
             multiline
-            numberOfLines={10}
-            placeholder="Paste your order confirmation email here..."
-            value={emailContent}
-            onChangeText={setEmailContent}
-            textAlignVertical="top"
           />
-        </View>
-
-        {/* File Upload Option */}
-        <View style={styles.divider}>
-          <View style={styles.dividerLine} />
-          <Text style={styles.dividerText}>OR</Text>
-          <View style={styles.dividerLine} />
-        </View>
-
-        <TouchableOpacity
-          style={styles.uploadButton}
-          onPress={handlePickDocument}>
-          <Text style={styles.uploadButtonText}>
-            {selectedFile ? selectedFile : '📎 Upload Email File'}
-          </Text>
-        </TouchableOpacity>
-
-        {/* Return Instruction */}
-        <View style={styles.inputSection}>
-          <Text style={styles.label}>Your Instruction</Text>
-          <TextInput
-            style={styles.instructionInput}
-            placeholder="E.g., return this, return item 1, etc."
-            value={returnInstruction}
-            onChangeText={setReturnInstruction}
-          />
-          <Text style={styles.hint}>
-            Tell us what you want to do with this order
-          </Text>
-        </View>
-
-        {/* Example Info */}
-        <View style={styles.infoBox}>
-          <Text style={styles.infoTitle}>💡 What we'll do:</Text>
-          <Text style={styles.infoText}>
-            • Parse your order details from the email
-          </Text>
-          <Text style={styles.infoText}>
-            • Navigate to the retailer's return portal
-          </Text>
-          <Text style={styles.infoText}>• Fill out all return forms</Text>
-          <Text style={styles.infoText}>
-            • Generate and send you the shipping label
-          </Text>
-          <Text style={styles.infoText}>
-            • Schedule a courier pickup if available
-          </Text>
-        </View>
-
-        {/* Submit Button */}
-        <TouchableOpacity
-          style={[
-            styles.submitButton,
-            isProcessing && styles.submitButtonDisabled,
-          ]}
-          onPress={handleSubmit}
-          disabled={isProcessing}>
-          {isProcessing ? (
-            <View style={styles.loadingContainer}>
-              <ActivityIndicator color="#fff" />
-              <Text style={styles.submitButtonText}>Processing...</Text>
-            </View>
+          <Button title="Upload email file" onPress={upload} secondary />
+          <View style={{flexDirection: 'row', alignItems: 'center', gap: 12}}>
+            <Switch
+              accessibilityLabel="Use OpenAI parsing"
+              value={useAI}
+              onValueChange={setUseAI}
+            />
+            <Text>Use OpenAI parsing</Text>
+          </View>
+          {parsing ? (
+            <Loading label="Extracting order details…" />
           ) : (
-            <Text style={styles.submitButtonText}>Start Return Process</Text>
+            <Button
+              title="Extract order details"
+              onPress={parse}
+              disabled={!email.trim()}
+            />
           )}
-        </TouchableOpacity>
-      </View>
-    </ScrollView>
+          <Button
+            title="Enter order manually"
+            onPress={() =>
+              setDetails({
+                orderId: '',
+                retailer: '',
+                customerEmail: '',
+                productName: '',
+              })
+            }
+            secondary
+          />
+        </>
+      ) : (
+        <Card>
+          <Copy>Review your order</Copy>
+          <Field
+            label="Order number"
+            value={details.orderId}
+            onChangeText={(value) => patch('orderId', value)}
+          />
+          <Field
+            label="Customer email"
+            value={details.customerEmail || ''}
+            onChangeText={(value) => patch('customerEmail', value)}
+          />
+          <Field
+            label="Product to return"
+            value={details.productName || ''}
+            onChangeText={(value) => patch('productName', value)}
+          />
+          <Copy>Retailer: {details.retailer || 'Choose below'}</Copy>
+          <Field
+            label="Search retailers"
+            value={search}
+            onChangeText={setSearch}
+          />
+          {retailers
+            .filter((r) => r.name.toLowerCase().includes(search.toLowerCase()))
+            .slice(0, search ? 60 : 6)
+            .map((r) => (
+              <Button
+                key={r.name}
+                title={`${r.name === details.retailer ? '✓ ' : ''}${r.name}`}
+                secondary
+                onPress={() => patch('retailer', r.name)}
+              />
+            ))}
+          <Field
+            label="Return instruction"
+            value={instruction}
+            onChangeText={setInstruction}
+          />
+          <View style={{flexDirection: 'row', alignItems: 'center', gap: 12}}>
+            <Switch
+              accessibilityLabel="Demo mode"
+              disabled={!!existing}
+              value={demo}
+              onValueChange={setDemo}
+            />
+            <Text>Demo mode (no real return)</Text>
+          </View>
+          <Button
+            title={
+              busy
+                ? 'Saving…'
+                : existing
+                  ? 'Save updated details'
+                  : 'Save for confirmation'
+            }
+            onPress={save}
+            disabled={
+              busy ||
+              !details.orderId.trim() ||
+              !retailers.some((r) => r.name === details.retailer)
+            }
+          />
+          <Button
+            title="Back to email"
+            onPress={() => setDetails(null)}
+            secondary
+          />
+        </Card>
+      )}
+    </Page>
   );
-};
-
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#f9fafb',
-  },
-  content: {
-    padding: 20,
-  },
-  title: {
-    fontSize: 28,
-    fontWeight: 'bold',
-    color: '#1f2937',
-    marginBottom: 8,
-  },
-  subtitle: {
-    fontSize: 16,
-    color: '#6b7280',
-    marginBottom: 24,
-    lineHeight: 22,
-  },
-  inputSection: {
-    marginBottom: 24,
-  },
-  label: {
-    fontSize: 16,
-    fontWeight: '600',
-    color: '#374151',
-    marginBottom: 8,
-  },
-  emailInput: {
-    backgroundColor: '#fff',
-    borderRadius: 12,
-    padding: 16,
-    fontSize: 14,
-    color: '#1f2937',
-    borderWidth: 1,
-    borderColor: '#e5e7eb',
-    minHeight: 200,
-  },
-  instructionInput: {
-    backgroundColor: '#fff',
-    borderRadius: 12,
-    padding: 16,
-    fontSize: 16,
-    color: '#1f2937',
-    borderWidth: 1,
-    borderColor: '#e5e7eb',
-  },
-  hint: {
-    fontSize: 12,
-    color: '#9ca3af',
-    marginTop: 6,
-  },
-  divider: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginVertical: 16,
-  },
-  dividerLine: {
-    flex: 1,
-    height: 1,
-    backgroundColor: '#e5e7eb',
-  },
-  dividerText: {
-    marginHorizontal: 16,
-    fontSize: 14,
-    color: '#9ca3af',
-    fontWeight: '600',
-  },
-  uploadButton: {
-    backgroundColor: '#fff',
-    borderRadius: 12,
-    padding: 16,
-    alignItems: 'center',
-    borderWidth: 2,
-    borderColor: '#6366f1',
-    borderStyle: 'dashed',
-    marginBottom: 24,
-  },
-  uploadButtonText: {
-    color: '#6366f1',
-    fontSize: 16,
-    fontWeight: '600',
-  },
-  infoBox: {
-    backgroundColor: '#eef2ff',
-    borderRadius: 12,
-    padding: 16,
-    marginBottom: 24,
-    borderLeftWidth: 4,
-    borderLeftColor: '#6366f1',
-  },
-  infoTitle: {
-    fontSize: 16,
-    fontWeight: '600',
-    color: '#1f2937',
-    marginBottom: 12,
-  },
-  infoText: {
-    fontSize: 14,
-    color: '#4b5563',
-    marginBottom: 6,
-    lineHeight: 20,
-  },
-  submitButton: {
-    backgroundColor: '#6366f1',
-    borderRadius: 12,
-    padding: 16,
-    alignItems: 'center',
-    shadowColor: '#6366f1',
-    shadowOffset: {width: 0, height: 4},
-    shadowOpacity: 0.3,
-    shadowRadius: 8,
-    elevation: 4,
-  },
-  submitButtonDisabled: {
-    opacity: 0.6,
-  },
-  submitButtonText: {
-    color: '#fff',
-    fontSize: 18,
-    fontWeight: 'bold',
-  },
-  loadingContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-  },
-});
-
-export default EmailInputScreen;
+}

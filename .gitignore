@@ -68,3 +68,8 @@ backend/.env.local
 !.yarn/releases
 !.yarn/sdks
 !.yarn/versions
+
+# Private return records and generated native state
+backend/data/
+backend/downloads/
+.expo/

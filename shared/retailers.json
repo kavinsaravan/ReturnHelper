@@ -1,0 +1,362 @@
+[
+  {
+    "name": "Amazon",
+    "domain": "amazon.com",
+    "portalUrl": "https://www.amazon.com",
+    "automation": "configurable"
+  },
+  {
+    "name": "Target",
+    "domain": "target.com",
+    "portalUrl": "https://www.target.com",
+    "automation": "configurable"
+  },
+  {
+    "name": "Walmart",
+    "domain": "walmart.com",
+    "portalUrl": "https://www.walmart.com",
+    "automation": "configurable"
+  },
+  {
+    "name": "Best Buy",
+    "domain": "bestbuy.com",
+    "portalUrl": "https://www.bestbuy.com",
+    "automation": "configurable"
+  },
+  {
+    "name": "Apple",
+    "domain": "apple.com",
+    "portalUrl": "https://www.apple.com",
+    "automation": "configurable"
+  },
+  {
+    "name": "Nike",
+    "domain": "nike.com",
+    "portalUrl": "https://www.nike.com",
+    "automation": "configurable"
+  },
+  {
+    "name": "Adidas",
+    "domain": "adidas.com",
+    "portalUrl": "https://www.adidas.com",
+    "automation": "configurable"
+  },
+  {
+    "name": "Zara",
+    "domain": "zara.com",
+    "portalUrl": "https://www.zara.com",
+    "automation": "configurable"
+  },
+  {
+    "name": "H&M",
+    "domain": "hm.com",
+    "portalUrl": "https://www.hm.com",
+    "automation": "configurable"
+  },
+  {
+    "name": "ASOS",
+    "domain": "asos.com",
+    "portalUrl": "https://www.asos.com",
+    "automation": "configurable"
+  },
+  {
+    "name": "Costco",
+    "domain": "costco.com",
+    "portalUrl": "https://www.costco.com",
+    "automation": "configurable"
+  },
+  {
+    "name": "Nordstrom",
+    "domain": "nordstrom.com",
+    "portalUrl": "https://www.nordstrom.com",
+    "automation": "configurable"
+  },
+  {
+    "name": "Macy\u2019s",
+    "domain": "macys.com",
+    "portalUrl": "https://www.macys.com",
+    "automation": "configurable"
+  },
+  {
+    "name": "Kohl\u2019s",
+    "domain": "kohls.com",
+    "portalUrl": "https://www.kohls.com",
+    "automation": "configurable"
+  },
+  {
+    "name": "Gap",
+    "domain": "gap.com",
+    "portalUrl": "https://www.gap.com",
+    "automation": "configurable"
+  },
+  {
+    "name": "Old Navy",
+    "domain": "oldnavy.gap.com",
+    "portalUrl": "https://oldnavy.gap.com",
+    "automation": "configurable"
+  },
+  {
+    "name": "Banana Republic",
+    "domain": "bananarepublic.gap.com",
+    "portalUrl": "https://bananarepublic.gap.com",
+    "automation": "configurable"
+  },
+  {
+    "name": "Athleta",
+    "domain": "athleta.gap.com",
+    "portalUrl": "https://athleta.gap.com",
+    "automation": "configurable"
+  },
+  {
+    "name": "Lululemon",
+    "domain": "lululemon.com",
+    "portalUrl": "https://www.lululemon.com",
+    "automation": "configurable"
+  },
+  {
+    "name": "Uniqlo",
+    "domain": "uniqlo.com",
+    "portalUrl": "https://www.uniqlo.com",
+    "automation": "configurable"
+  },
+  {
+    "name": "Sephora",
+    "domain": "sephora.com",
+    "portalUrl": "https://www.sephora.com",
+    "automation": "configurable"
+  },
+  {
+    "name": "Ulta",
+    "domain": "ulta.com",
+    "portalUrl": "https://www.ulta.com",
+    "automation": "configurable"
+  },
+  {
+    "name": "IKEA",
+    "domain": "ikea.com",
+    "portalUrl": "https://www.ikea.com",
+    "automation": "configurable"
+  },
+  {
+    "name": "Home Depot",
+    "domain": "homedepot.com",
+    "portalUrl": "https://www.homedepot.com",
+    "automation": "configurable"
+  },
+  {
+    "name": "Lowe\u2019s",
+    "domain": "lowes.com",
+    "portalUrl": "https://www.lowes.com",
+    "automation": "configurable"
+  },
+  {
+    "name": "Wayfair",
+    "domain": "wayfair.com",
+    "portalUrl": "https://www.wayfair.com",
+    "automation": "configurable"
+  },
+  {
+    "name": "Chewy",
+    "domain": "chewy.com",
+    "portalUrl": "https://www.chewy.com",
+    "automation": "configurable"
+  },
+  {
+    "name": "Petco",
+    "domain": "petco.com",
+    "portalUrl": "https://www.petco.com",
+    "automation": "configurable"
+  },
+  {
+    "name": "PetSmart",
+    "domain": "petsmart.com",
+    "portalUrl": "https://www.petsmart.com",
+    "automation": "configurable"
+  },
+  {
+    "name": "REI",
+    "domain": "rei.com",
+    "portalUrl": "https://www.rei.com",
+    "automation": "configurable"
+  },
+  {
+    "name": "Patagonia",
+    "domain": "patagonia.com",
+    "portalUrl": "https://www.patagonia.com",
+    "automation": "configurable"
+  },
+  {
+    "name": "The North Face",
+    "domain": "thenorthface.com",
+    "portalUrl": "https://www.thenorthface.com",
+    "automation": "configurable"
+  },
+  {
+    "name": "Columbia",
+    "domain": "columbia.com",
+    "portalUrl": "https://www.columbia.com",
+    "automation": "configurable"
+  },
+  {
+    "name": "Under Armour",
+    "domain": "underarmour.com",
+    "portalUrl": "https://www.underarmour.com",
+    "automation": "configurable"
+  },
+  {
+    "name": "New Balance",
+    "domain": "newbalance.com",
+    "portalUrl": "https://www.newbalance.com",
+    "automation": "configurable"
+  },
+  {
+    "name": "Puma",
+    "domain": "puma.com",
+    "portalUrl": "https://www.puma.com",
+    "automation": "configurable"
+  },
+  {
+    "name": "Converse",
+    "domain": "converse.com",
+    "portalUrl": "https://www.converse.com",
+    "automation": "configurable"
+  },
+  {
+    "name": "Vans",
+    "domain": "vans.com",
+    "portalUrl": "https://www.vans.com",
+    "automation": "configurable"
+  },
+  {
+    "name": "Crocs",
+    "domain": "crocs.com",
+    "portalUrl": "https://www.crocs.com",
+    "automation": "configurable"
+  },
+  {
+    "name": "Skechers",
+    "domain": "skechers.com",
+    "portalUrl": "https://www.skechers.com",
+    "automation": "configurable"
+  },
+  {
+    "name": "Foot Locker",
+    "domain": "footlocker.com",
+    "portalUrl": "https://www.footlocker.com",
+    "automation": "configurable"
+  },
+  {
+    "name": "DICK\u2019S Sporting Goods",
+    "domain": "dickssportinggoods.com",
+    "portalUrl": "https://www.dickssportinggoods.com",
+    "automation": "configurable"
+  },
+  {
+    "name": "Academy",
+    "domain": "academy.com",
+    "portalUrl": "https://www.academy.com",
+    "automation": "configurable"
+  },
+  {
+    "name": "Newegg",
+    "domain": "newegg.com",
+    "portalUrl": "https://www.newegg.com",
+    "automation": "configurable"
+  },
+  {
+    "name": "B&H",
+    "domain": "bhphotovideo.com",
+    "portalUrl": "https://www.bhphotovideo.com",
+    "automation": "configurable"
+  },
+  {
+    "name": "Dell",
+    "domain": "dell.com",
+    "portalUrl": "https://www.dell.com",
+    "automation": "configurable"
+  },
+  {
+    "name": "HP",
+    "domain": "hp.com",
+    "portalUrl": "https://www.hp.com",
+    "automation": "configurable"
+  },
+  {
+    "name": "Lenovo",
+    "domain": "lenovo.com",
+    "portalUrl": "https://www.lenovo.com",
+    "automation": "configurable"
+  },
+  {
+    "name": "Samsung",
+    "domain": "samsung.com",
+    "portalUrl": "https://www.samsung.com",
+    "automation": "configurable"
+  },
+  {
+    "name": "Microsoft",
+    "domain": "microsoft.com",
+    "portalUrl": "https://www.microsoft.com",
+    "automation": "configurable"
+  },
+  {
+    "name": "eBay",
+    "domain": "ebay.com",
+    "portalUrl": "https://www.ebay.com",
+    "automation": "configurable"
+  },
+  {
+    "name": "Etsy",
+    "domain": "etsy.com",
+    "portalUrl": "https://www.etsy.com",
+    "automation": "configurable"
+  },
+  {
+    "name": "Zappos",
+    "domain": "zappos.com",
+    "portalUrl": "https://www.zappos.com",
+    "automation": "configurable"
+  },
+  {
+    "name": "DSW",
+    "domain": "dsw.com",
+    "portalUrl": "https://www.dsw.com",
+    "automation": "configurable"
+  },
+  {
+    "name": "Abercrombie & Fitch",
+    "domain": "abercrombie.com",
+    "portalUrl": "https://www.abercrombie.com",
+    "automation": "configurable"
+  },
+  {
+    "name": "American Eagle",
+    "domain": "ae.com",
+    "portalUrl": "https://www.ae.com",
+    "automation": "configurable"
+  },
+  {
+    "name": "Hollister",
+    "domain": "hollisterco.com",
+    "portalUrl": "https://www.hollisterco.com",
+    "automation": "configurable"
+  },
+  {
+    "name": "Urban Outfitters",
+    "domain": "urbanoutfitters.com",
+    "portalUrl": "https://www.urbanoutfitters.com",
+    "automation": "configurable"
+  },
+  {
+    "name": "Anthropologie",
+    "domain": "anthropologie.com",
+    "portalUrl": "https://www.anthropologie.com",
+    "automation": "configurable"
+  },
+  {
+    "name": "Free People",
+    "domain": "freepeople.com",
+    "portalUrl": "https://www.freepeople.com",
+    "automation": "configurable"
+  }
+]

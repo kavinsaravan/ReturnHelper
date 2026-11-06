@@ -1,4 +1,1 @@
-{
-  "name": "ReturnsRunner",
-  "displayName": "ReturnsRunner"
-}
+{"name":"ReturnsRunner","displayName":"ReturnsRunner","expo":{"name":"ReturnsRunner","slug":"returnsrunner","version":"1.0.0","orientation":"portrait","ios":{"bundleIdentifier":"com.returnsrunner.app","supportsTablet":true},"android":{"package":"com.returnsrunner.app"},"plugins":["expo-document-picker"]}}
