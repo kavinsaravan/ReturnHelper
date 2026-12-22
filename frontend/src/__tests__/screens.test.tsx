@@ -65,7 +65,7 @@ test('pending returns need explicit confirmation', async () => {
   jest.spyOn(api, 'action').mockResolvedValue({...item, status: 'processing'});
   fireEvent.press(ui.getByText('Confirm and start return'));
   await waitFor(() =>
-    expect(api.action).toHaveBeenCalledWith('r1', 'confirm', undefined),
+    expect(api.action).toHaveBeenCalledWith('r1', 'confirm', {revision: 0}),
   );
 });
 test('email parsing failures are shown and manual entry remains available', async () => {
@@ -198,4 +198,55 @@ test('background refresh does not hide a failed action in return details', async
     await ui.store.dispatch(refreshReturns());
   });
   expect(ui.getByText('Retry failed')).toBeTruthy();
+});
+
+test('a retailer label can gain tracking details and enable pickup without new postage', async () => {
+  const labelItem = {
+    ...item,
+    status: 'completed',
+    errorMessage: undefined,
+    confirmationNumber: 'RET-123',
+    shippingLabelUrl: 'https://retailer.example/label.pdf',
+  };
+  const ui = await withItem(<Details />, labelItem);
+  expect(ui.queryByText('Schedule courier pickup')).toBeNull();
+  const shipping = {
+    carrier: 'UPS',
+    trackingNumber: 'TRACK-123',
+    trackingUrl: 'https://carrier.example/track/TRACK-123',
+  };
+  jest.spyOn(api, 'action').mockResolvedValue({...labelItem, ...shipping});
+  fireEvent.changeText(ui.getByLabelText('Carrier'), shipping.carrier);
+  fireEvent.changeText(
+    ui.getByLabelText('Tracking number'),
+    shipping.trackingNumber,
+  );
+  fireEvent.changeText(
+    ui.getByLabelText('Tracking URL (HTTPS)'),
+    shipping.trackingUrl,
+  );
+  fireEvent.press(ui.getByText('Save shipping details'));
+  await waitFor(() =>
+    expect(api.action).toHaveBeenCalledWith('r1', 'shipping-details', shipping),
+  );
+  await waitFor(() =>
+    expect(ui.getByText('Schedule courier pickup')).toBeTruthy(),
+  );
+  expect(ui.getByText('Track shipment')).toBeTruthy();
+  expect(ui.queryByText('Save shipping details')).toBeNull();
+});
+
+test('confirmation includes the revision the user reviewed', async () => {
+  const ui = await withItem(<Details />, {
+    ...item,
+    status: 'pending',
+    revision: 7,
+  });
+  jest
+    .spyOn(api, 'action')
+    .mockResolvedValue({...item, status: 'processing', revision: 8});
+  fireEvent.press(ui.getByText('Confirm and start return'));
+  await waitFor(() =>
+    expect(api.action).toHaveBeenCalledWith('r1', 'confirm', {revision: 7}),
+  );
 });

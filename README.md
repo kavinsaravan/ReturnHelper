@@ -54,7 +54,7 @@ The shared app is `frontend/App.tsx`; `frontend/index.web.js` imports it explici
 4. Save the draft, then review and **Confirm and start return**. For a sample run, enable demo mode on both server and form.
 5. Open **My returns** for status and timelines. Processing refreshes automatically while the app is foregrounded.
 6. Resolve login or other required steps on the retailer’s site. Record an existing confirmation before retrying an uncertain run to avoid duplicate submissions.
-7. Download the retailer/carrier label. If carrier tracking is available, refresh shipment status or open the provider tracking URL.
+7. Download the retailer/carrier label. If its tracking details are missing, enter the carrier, tracking number and HTTPS tracking URL from that existing label. You can then refresh shipment status or open the provider tracking URL.
 8. Review a pickup address/date and confirm booking. The app shows a scheduled pickup only after the courier acknowledges it.
 
 `completed` means the return is ready to ship; it does not imply receipt by the retailer or that a refund was issued. Other states are `pending`, `processing`, `action_required`, and `failed`.
@@ -121,4 +121,4 @@ Email: buyer@example.com
 Total: $49.99
 ```
 
-Validation covers 27 frontend and 52 backend tests. The demo workflow and restored browser history have been checked; native Hermes exports pass. Live retailer/provider acceptance tests and native simulator/device builds still require their accounts and toolchains.
+Regression tests cover frontend screens/state and backend APIs/workflows, including concurrent confirmation/editing, confirmation recovery, and tracking entry for retailer-issued labels. The demo workflow and restored browser history have been checked; native Hermes exports pass. Live retailer/provider acceptance tests and native simulator/device builds still require their accounts and toolchains.

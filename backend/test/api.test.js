@@ -357,14 +357,222 @@ test('only order fields are persisted even if a caller supplies an email body or
   );
 });
 test('parsed email responses contain order fields without echoing the email or unused URL', async () => {
-  const response = await request(app)
-    .post('/api/email/parse')
-    .send({
-      emailContent:
-        'From: orders@amazon.com\nOrder #12345\nProduct: Headphones\nEmail: buyer@example.com',
-    });
+  const response = await request(app).post('/api/email/parse').send({
+    emailContent:
+      'From: orders@amazon.com\nOrder #12345\nProduct: Headphones\nEmail: buyer@example.com',
+  });
   expect(response.status).toBe(200);
   expect(response.body.data.orderId).toBe('12345');
   expect(response.body.data).not.toHaveProperty('rawEmailContent');
   expect(response.body.data).not.toHaveProperty('orderUrl');
 });
+
+// Hold both route lookups until they have read the same pending revision.
+async function raceOnSnapshot(item, operations) {
+  const get = repo.get.bind(repo);
+  let release;
+  const ready = new Promise((resolve) => {
+    release = resolve;
+  });
+  let readers = 0;
+  jest.spyOn(repo, 'get').mockImplementation(async (id) => {
+    const snapshot = await get(id);
+    if (id === item.id && readers < operations.length) {
+      readers += 1;
+      if (readers === operations.length) release();
+      await ready;
+    }
+    return snapshot;
+  });
+  return Promise.all(
+    operations.map(({operation, body = {}}) =>
+      request(app).post(`/api/returns/${item.id}/${operation}`).send(body),
+    ),
+  );
+}
+
+test.each([false, true])(
+  'concurrent editing and confirmation cannot both succeed (edit first: %s)',
+  async (editFirst) => {
+    const item = await repo.create(details, 'return headphones', 'live');
+    const run = jest.spyOn(workflow, 'run').mockResolvedValue();
+    const edit = {
+      operation: 'edit',
+      body: {
+        orderDetails: {...details, productName: 'Changed item'},
+        instruction: 'return changed item',
+      },
+    };
+    const confirm = {operation: 'confirm', body: {revision: item.revision}};
+    const operations = editFirst ? [edit, confirm] : [confirm, edit];
+    const results = await raceOnSnapshot(item, operations);
+    expect(results.filter((result) => result.status === 409)).toHaveLength(1);
+    const saved = await repo.get(item.id);
+    if (saved.status === 'processing') {
+      expect(saved.productName).toBe(details.productName);
+      expect(run).toHaveBeenCalledTimes(1);
+    } else {
+      expect(saved.status).toBe('pending');
+      expect(saved.productName).toBe('Changed item');
+      expect(run).not.toHaveBeenCalled();
+    }
+  },
+);
+
+test('a confirmation for an earlier reviewed revision is rejected after an edit', async () => {
+  const item = await repo.create(details, 'return headphones', 'live');
+  const run = jest.spyOn(workflow, 'run').mockResolvedValue();
+  await request(app)
+    .post(`/api/returns/${item.id}/edit`)
+    .send({
+      orderDetails: {...details, productName: 'Changed item'},
+      instruction: 'return changed item',
+    })
+    .expect(200);
+  const stale = await request(app)
+    .post(`/api/returns/${item.id}/confirm`)
+    .send({revision: item.revision});
+  expect(stale.status).toBe(409);
+  expect(run).not.toHaveBeenCalled();
+  const current = await repo.get(item.id);
+  await request(app)
+    .post(`/api/returns/${item.id}/confirm`)
+    .send({revision: current.revision})
+    .expect(202);
+  expect(run).toHaveBeenCalledTimes(1);
+});
+
+test('concurrent confirmations start only one workflow', async () => {
+  const item = await repo.create(details, 'return headphones', 'live');
+  const run = jest.spyOn(workflow, 'run').mockResolvedValue();
+  const results = await raceOnSnapshot(item, [
+    {operation: 'confirm'},
+    {operation: 'confirm'},
+  ]);
+  expect(results.map((result) => result.status).sort()).toEqual([202, 409]);
+  expect(run).toHaveBeenCalledTimes(1);
+});
+
+test('an invalid shipping URL never loses a retailer confirmation or resubmits on retry', async () => {
+  const automate = jest
+    .spyOn(LiveBrowserAgent, 'processReturn')
+    .mockResolvedValue({
+      confirmationNumber: 'REAL-123',
+      shippingLabelUrl: 'http://retailer.example/label.pdf',
+    });
+  const item = await repo.create(details, 'return headphones', 'live');
+  await workflow.run(item.id);
+  const failed = await repo.get(item.id);
+  expect(failed.status).toBe('failed');
+  expect(failed.confirmationNumber).toBe('REAL-123');
+  expect(failed.shippingLabelUrl).toBeUndefined();
+  process.env.SHIPPING_ADAPTER_URL = 'https://shipping.example';
+  const label = jest.spyOn(Provider, 'label').mockResolvedValue({
+    shippingLabelUrl: 'https://carrier.example/label.pdf',
+    trackingNumber: 'TRACK-123',
+    trackingUrl: 'https://carrier.example/track',
+    carrier: 'UPS',
+  });
+  // Simulate a restart: the confirmation must survive outside the original workflow instance.
+  const restored = new Repository(repo.filename);
+  await new Workflow(restored).run(item.id);
+  expect(automate).toHaveBeenCalledTimes(1);
+  expect(label).toHaveBeenCalledTimes(1);
+  expect((await restored.get(item.id)).status).toBe('completed');
+});
+
+test('confirmation is retained when the retailer also requests manual action', async () => {
+  const automate = jest
+    .spyOn(LiveBrowserAgent, 'processReturn')
+    .mockResolvedValue({
+      confirmationNumber: 'REAL-123',
+      actionRequired: 'Collect the label manually.',
+    });
+  const item = await repo.create(details, 'return headphones', 'live');
+  await workflow.run(item.id);
+  expect((await repo.get(item.id)).confirmationNumber).toBe('REAL-123');
+  await workflow.run(item.id);
+  expect(automate).toHaveBeenCalledTimes(1);
+});
+
+const shippingDetails = {
+  carrier: 'UPS',
+  trackingNumber: 'TRACK-123',
+  trackingUrl: 'https://carrier.example/track/TRACK-123',
+};
+async function retailerLabel() {
+  const item = await repo.create(details, 'return headphones', 'live');
+  await repo.update(item.id, {
+    status: 'completed',
+    confirmationNumber: 'REAL-123',
+    shippingLabelUrl: 'https://retailer.example/prepaid.pdf',
+  });
+  return item;
+}
+
+test('adding tracking to an existing prepaid label enables pickup without buying another label', async () => {
+  const item = await retailerLabel();
+  const label = jest.spyOn(Provider, 'label');
+  const result = await request(app)
+    .post(`/api/returns/${item.id}/shipping-details`)
+    .send(shippingDetails);
+  expect(result.status).toBe(200);
+  expect(result.body.data).toMatchObject(shippingDetails);
+  expect(result.body.data.shippingLabelUrl).toBe(
+    'https://retailer.example/prepaid.pdf',
+  );
+  expect(label).not.toHaveBeenCalled();
+  const pickup = jest.spyOn(Provider, 'pickup').mockResolvedValue({
+    pickupConfirmation: 'PICKUP-123',
+    pickupScheduled: '2030-01-01T10:00:00Z',
+  });
+  await request(app)
+    .post(`/api/returns/${item.id}/pickup`)
+    .send({
+      address: '123 Main St',
+      date: '2030-01-01T10:00:00Z',
+    })
+    .expect(200);
+  expect(pickup).toHaveBeenCalledWith(
+    expect.objectContaining(shippingDetails),
+    '123 Main St',
+    '2030-01-01T10:00:00Z',
+  );
+  expect(
+    (await new Repository(repo.filename).get(item.id)).pickupConfirmation,
+  ).toBe('PICKUP-123');
+});
+
+test.each([
+  {carrier: ''},
+  {trackingNumber: 123},
+  {trackingUrl: 'http://carrier.example/track'},
+  {trackingUrl: 'https://user:password@carrier.example/track'},
+  {trackingUrl: 'https://'},
+])('invalid manual tracking details are rejected: %j', async (patch) => {
+  const item = await retailerLabel();
+  await request(app)
+    .post(`/api/returns/${item.id}/shipping-details`)
+    .send({...shippingDetails, ...patch})
+    .expect(400);
+  expect((await repo.get(item.id)).trackingNumber).toBeUndefined();
+});
+
+test.each([
+  {status: 'processing'},
+  {mode: 'demo'},
+  {shippingLabelUrl: undefined},
+  {confirmationNumber: undefined},
+  {pickupConfirmation: 'PICKUP-123'},
+])(
+  'manual shipping details cannot overwrite an ineligible return: %j',
+  async (patch) => {
+    const item = await retailerLabel();
+    await repo.update(item.id, patch);
+    await request(app)
+      .post(`/api/returns/${item.id}/shipping-details`)
+      .send(shippingDetails)
+      .expect(409);
+    expect((await repo.get(item.id)).trackingNumber).toBeUndefined();
+  },
+);

@@ -16,6 +16,7 @@ export type ReturnStatus =
   'pending' | 'processing' | 'completed' | 'failed' | 'action_required';
 export interface ReturnRequest extends OrderDetails {
   id: string;
+  revision?: number;
   status: ReturnStatus;
   mode: 'live' | 'demo';
   instruction: string;

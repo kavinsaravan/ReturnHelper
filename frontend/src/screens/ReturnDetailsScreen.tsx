@@ -32,6 +32,11 @@ export default function ReturnDetailsScreen() {
   const [confirmation, setConfirmation] = useState('');
   const [labelUrl, setLabelUrl] = useState('');
   const [booking, setBooking] = useState(false);
+  const [trackingCarrier, setTrackingCarrier] = useState(item?.carrier || '');
+  const [trackingNumber, setTrackingNumber] = useState(
+    item?.trackingNumber || '',
+  );
+  const [trackingUrl, setTrackingUrl] = useState(item?.trackingUrl || '');
   const action = async (operation: string, payload?: object) => {
     setError('');
     try {
@@ -132,7 +137,7 @@ export default function ReturnDetailsScreen() {
           <Button
             title="Confirm and start return"
             disabled={busy}
-            onPress={() => action('confirm')}
+            onPress={() => action('confirm', {revision: item.revision || 0})}
           />
         </Card>
       )}
@@ -195,6 +200,51 @@ export default function ReturnDetailsScreen() {
           }}
         />
       )}
+      {item.mode === 'live' &&
+        item.confirmationNumber &&
+        item.shippingLabelUrl &&
+        item.status !== 'processing' &&
+        !item.pickupConfirmation &&
+        (!item.trackingNumber || !item.carrier || !item.trackingUrl) && (
+          <Card>
+            <Copy>Add tracking details from your shipping label</Copy>
+            <Copy>
+              Use the retailer or carrier’s existing label. Enter its tracking
+              details to enable shipment tracking and courier pickup.
+            </Copy>
+            <Field
+              label="Carrier"
+              value={trackingCarrier}
+              onChangeText={setTrackingCarrier}
+            />
+            <Field
+              label="Tracking number"
+              value={trackingNumber}
+              onChangeText={setTrackingNumber}
+            />
+            <Field
+              label="Tracking URL (HTTPS)"
+              value={trackingUrl}
+              onChangeText={setTrackingUrl}
+            />
+            <Button
+              title="Save shipping details"
+              disabled={
+                busy ||
+                !trackingCarrier.trim() ||
+                !trackingNumber.trim() ||
+                !trackingUrl.trim()
+              }
+              onPress={() =>
+                action('shipping-details', {
+                  carrier: trackingCarrier,
+                  trackingNumber,
+                  trackingUrl,
+                })
+              }
+            />
+          </Card>
+        )}
       {item.trackingNumber && (
         <Card>
           <Copy>

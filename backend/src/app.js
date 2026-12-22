@@ -9,6 +9,22 @@ const Provider = require('./services/ProviderService');
 const retailers = require('../../shared/retailers.json');
 const asyncRoute = (fn) => (req, res, next) =>
   Promise.resolve(fn(req, res, next)).catch(next);
+function requireState(item, statuses, message) {
+  if (!statuses.includes(item.status)) {
+    const error = new Error(message);
+    error.status = 409;
+    throw error;
+  }
+}
+function requireRevision(item, revision) {
+  if ((item.revision || 0) !== revision) {
+    const error = new Error(
+      'This return changed. Refresh and review it before continuing.',
+    );
+    error.status = 409;
+    throw error;
+  }
+}
 function equal(a, b) {
   return (
     typeof a === 'string' &&
@@ -217,10 +233,22 @@ function createApp({
         });
       if (workflow.running.has(item.id))
         return res.status(409).json({error: 'Processing is already running.'});
-      await repository.update(item.id, {
-        confirmedAt: new Date().toISOString(),
-        status: 'processing',
-      });
+      await repository.update(
+        item.id,
+        {
+          confirmedAt: new Date().toISOString(),
+          status: 'processing',
+        },
+        undefined,
+        (current) => {
+          requireState(
+            current,
+            ['pending', ...(retry ? ['failed', 'action_required'] : [])],
+            'This return cannot be processed in its current state.',
+          );
+          requireRevision(current, req.body.revision ?? (item.revision || 0));
+        },
+      );
       workflow
         .run(item.id)
         .catch((error) =>
@@ -266,7 +294,19 @@ function createApp({
           return res.status(400).json({error: `Invalid ${key}.`});
         if (order[key] !== undefined) patch[key] = order[key];
       }
-      const data = await repository.update(req.returnItem.id, patch);
+      const data = await repository.update(
+        req.returnItem.id,
+        patch,
+        undefined,
+        (current) => {
+          requireState(
+            current,
+            ['pending'],
+            'Only unconfirmed drafts can be edited.',
+          );
+          requireRevision(current, req.returnItem.revision || 0);
+        },
+      );
       res.json({success: true, data});
     }),
   );
@@ -285,17 +325,92 @@ function createApp({
       const url = req.body.shippingLabelUrl;
       if (url && !/^https:\/\//.test(url))
         return res.status(400).json({error: 'Label URL must use HTTPS.'});
-      const data = await repository.update(req.returnItem.id, {
-        confirmationNumber: req.body.confirmationNumber,
-        shippingLabelUrl: url || req.returnItem.shippingLabelUrl,
-        status:
-          url || req.returnItem.shippingLabelUrl
-            ? 'completed'
-            : 'action_required',
-        actionRequired: url
-          ? null
-          : 'Return confirmed. Add a shipping label or retry label generation.',
-      });
+      const data = await repository.update(
+        req.returnItem.id,
+        {
+          confirmationNumber: req.body.confirmationNumber,
+          shippingLabelUrl: url || req.returnItem.shippingLabelUrl,
+          status:
+            url || req.returnItem.shippingLabelUrl
+              ? 'completed'
+              : 'action_required',
+          actionRequired: url
+            ? null
+            : 'Return confirmed. Add a shipping label or retry label generation.',
+        },
+        undefined,
+        (current) => {
+          requireState(
+            current,
+            ['pending', 'failed', 'action_required', 'completed'],
+            'Wait for processing to stop.',
+          );
+          requireRevision(current, req.returnItem.revision || 0);
+        },
+      );
+      res.json({success: true, data});
+    }),
+  );
+  app.post(
+    '/api/returns/:id/shipping-details',
+    asyncRoute(async (req, res) => {
+      const {trackingNumber, carrier, trackingUrl} = req.body;
+      if (
+        [trackingNumber, carrier, trackingUrl].some(
+          (value) =>
+            typeof value !== 'string' || !value.trim() || value.length > 2000,
+        )
+      )
+        return res
+          .status(400)
+          .json({
+            error:
+              'Provide the carrier, tracking number and HTTPS tracking URL from your label.',
+          });
+      let url;
+      try {
+        url = new URL(trackingUrl);
+      } catch {
+        /* Rejected below. */
+      }
+      if (!url || url.protocol !== 'https:' || url.username || url.password)
+        return res
+          .status(400)
+          .json({error: 'Tracking URL must use HTTPS without credentials.'});
+      const data = await repository.update(
+        req.returnItem.id,
+        {
+          trackingNumber: trackingNumber.trim(),
+          carrier: carrier.trim(),
+          trackingUrl: url.href,
+        },
+        {
+          title: 'Shipping details saved',
+          description:
+            'Tracking details recorded from your existing retailer or carrier label.',
+          completed: true,
+        },
+        (current) => {
+          requireState(
+            current,
+            ['completed', 'action_required', 'failed'],
+            'Wait for return processing to finish.',
+          );
+          if (
+            current.mode !== 'live' ||
+            !current.confirmationNumber ||
+            !current.shippingLabelUrl ||
+            current.pickupConfirmation
+          ) {
+            const error = new Error(
+              'An existing live return and shipping label without a booked pickup are required.',
+            );
+            error.status = 409;
+            throw error;
+          }
+          requireRevision(current, req.returnItem.revision || 0);
+        },
+      );
       res.json({success: true, data});
     }),
   );
@@ -393,7 +508,14 @@ function createApp({
         return res
           .status(409)
           .json({error: 'Cannot delete a processing return.'});
-      await repository.delete(req.returnItem.id);
+      await repository.delete(req.returnItem.id, (current) => {
+        requireState(
+          current,
+          ['pending', 'failed', 'action_required', 'completed'],
+          'Cannot delete a processing return.',
+        );
+        requireRevision(current, req.returnItem.revision || 0);
+      });
       res.json({success: true, data: {id: req.returnItem.id}});
     }),
   );

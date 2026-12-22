@@ -66,6 +66,26 @@ class WorkflowService {
                 step('Retailer automation', message, false),
               ),
             );
+        if (
+          typeof result.confirmationNumber === 'string' &&
+          result.confirmationNumber.trim()
+        ) {
+          // Persist the irreversible retailer result before validating shipping metadata.
+          await this.repo.update(
+            id,
+            {
+              confirmationNumber: result.confirmationNumber,
+              returnInstructions: result.returnInstructions,
+            },
+            step(
+              'Return confirmed',
+              `Retailer confirmation: ${result.confirmationNumber}`,
+            ),
+          );
+          stage = 'shipping';
+        } else if (!result.actionRequired) {
+          throw new Error('Retailer did not confirm the return.');
+        }
         if (result.actionRequired) {
           await this.repo.update(
             id,
@@ -77,29 +97,17 @@ class WorkflowService {
           );
           return;
         }
-        if (!result.confirmationNumber)
-          throw new Error('Retailer did not confirm the return.');
         const patch = {
-          confirmationNumber: result.confirmationNumber,
           shippingLabelUrl: result.shippingLabelUrl,
-          returnInstructions: result.returnInstructions,
           trackingNumber: result.trackingNumber,
           trackingUrl: result.trackingUrl,
           carrier: result.carrier,
         };
-        if (
-          patch.shippingLabelUrl &&
-          !/^https:\/\//.test(patch.shippingLabelUrl)
-        )
-          throw new Error('Retailer returned an unsafe label URL.');
-        await this.repo.update(
-          id,
-          patch,
-          step(
-            'Return confirmed',
-            `Retailer confirmation: ${result.confirmationNumber}`,
-          ),
-        );
+        for (const field of ['shippingLabelUrl', 'trackingUrl']) {
+          if (patch[field] && !/^https:\/\//.test(patch[field]))
+            throw new Error('Retailer returned an unsafe shipping URL.');
+        }
+        await this.repo.update(id, patch);
       }
       item = await this.repo.get(id);
       stage = 'shipping';

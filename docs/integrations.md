@@ -23,12 +23,19 @@ Responses use `{success: true, data: ...}` or `{error: "message"}`. Validation f
 | POST | `/api/returns/:id/confirm` | Confirm draft and start asynchronous processing |
 | POST | `/api/returns/:id/retry` | Retry failed/action-required processing |
 | POST | `/api/returns/:id/received` | Record an existing `{confirmationNumber, shippingLabelUrl?}` from manual retailer processing |
+| POST | `/api/returns/:id/shipping-details` | Add `{carrier, trackingNumber, trackingUrl}` from an existing live shipping label |
 | POST | `/api/returns/:id/pickup` | `{address, date}` → provider-confirmed pickup |
 | POST | `/api/returns/:id/tracking` | Refresh carrier shipment status |
 | GET | `/api/returns/:id/label` | Clearly marked demo PDF; live labels use their carrier URLs |
 | DELETE | `/api/returns/:id` | Delete a non-processing local record, not the retailer return |
 
 A draft creation `Idempotency-Key` is bound to the original order fields, instruction, and mode. Identical retries return the same draft; reusing the key for different details returns HTTP 409. The app generates a new key when the reviewed request changes and retains it for unchanged retries.
+
+Each record includes a numeric `revision` (treat missing revisions in older records as `0`). Confirmation accepts `{revision}` for the record the user reviewed. A stale revision returns HTTP 409; refresh and review the changed draft before confirming again. Draft edits and processing transitions validate the latest saved state within the repository write queue, so concurrent edits and confirmation cannot both succeed. Clients that omit `revision` confirm the revision read by that API request.
+
+Retailer confirmations are persisted before validating shipping metadata. A rejected label URL does not discard the confirmation; retries resume the shipping step without another retailer submission.
+
+For a retailer-issued prepaid label without tracking metadata, use `shipping-details` to record the carrier, tracking number, and HTTPS tracking URL from that label. This does not buy postage or book pickup. The return must be live, confirmed, have an existing label, and have stopped processing; tracking details cannot be changed after a pickup is booked. Then request pickup through the existing pickup endpoint.
 
 ## Configurable provider gateway contracts
 

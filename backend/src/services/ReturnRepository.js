@@ -89,6 +89,7 @@ class ReturnRepository {
         instruction,
         mode,
         status: 'pending',
+        revision: 0,
         createdAt: now,
         updatedAt: now,
         progressSteps: [],
@@ -97,11 +98,15 @@ class ReturnRepository {
       return item;
     });
   }
-  update(id, patch, step) {
+  update(id, patch, step, validate = () => {}) {
     return this.mutate((items) => {
       const item = items.find((value) => value.id === id);
       if (!item) throw new Error('Return not found');
-      Object.assign(item, patch, {updatedAt: new Date().toISOString()});
+      validate(item);
+      Object.assign(item, patch, {
+        updatedAt: new Date().toISOString(),
+        revision: (item.revision || 0) + 1,
+      });
       if (step)
         item.progressSteps.push({
           ...step,
@@ -110,10 +115,13 @@ class ReturnRepository {
       return {...item};
     });
   }
-  delete(id) {
+  delete(id, validate = () => {}) {
     return this.mutate((items) => {
       const i = items.findIndex((r) => r.id === id);
-      if (i >= 0) items.splice(i, 1);
+      if (i >= 0) {
+        validate(items[i]);
+        items.splice(i, 1);
+      }
     });
   }
 }
