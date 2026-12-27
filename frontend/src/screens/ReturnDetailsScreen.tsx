@@ -1,5 +1,5 @@
 import React, {useState} from 'react';
-import {Linking} from 'react-native';
+import {Linking, View, Text, StyleSheet} from 'react-native';
 import {useRoute, RouteProp, useNavigation} from '@react-navigation/native';
 import type {StackNavigationProp} from '@react-navigation/stack';
 import type {RootStackParamList} from '../../App';
@@ -13,6 +13,12 @@ import {
   Status,
   Field,
   Loading,
+  Eyebrow,
+  SectionTitle,
+  RetailerMark,
+  Detail,
+  Icon,
+  colors,
 } from '../components/UI';
 import {refreshReturns, performAction} from '../store';
 import {useAppDispatch, useAppSelector} from '../store/hooks';
@@ -92,7 +98,10 @@ export default function ReturnDetailsScreen() {
   }
   return (
     <Page>
-      <Title>Return details</Title>
+      <View style={styles.intro}>
+        <Eyebrow>YOUR RETURN, AT A GLANCE</Eyebrow>
+        <Title>Return details</Title>
+      </View>
       <Status status={item.status} mode={item.mode} />
       {(error || localError) && <Notice message={localError || error || ''} />}
       {refreshError && (
@@ -103,24 +112,36 @@ export default function ReturnDetailsScreen() {
       )}
 
       <Card>
-        <Copy>
-          {item.retailer} · Order {item.orderId}
-        </Copy>
-        <Copy>{item.productName || 'Product not specified'}</Copy>
-        <Copy>Buyer: {item.customerEmail || 'Not provided'}</Copy>
-        <Copy>Instruction: {item.instruction}</Copy>
+        <View style={styles.orderHeading}>
+          <RetailerMark name={item.retailer} />
+          <View style={styles.orderSummary}>
+            <Text style={styles.retailer}>{item.retailer}</Text>
+            <Text style={styles.product}>
+              {item.productName || 'Product not specified'}
+            </Text>
+          </View>
+          <Icon name="package" size={20} color={colors.muted} />
+        </View>
+        <View style={styles.divider} />
+        <Detail label="Order number" value={item.orderId} />
+        <Detail label="Buyer" value={item.customerEmail || 'Not provided'} />
+        <Detail label="Return instruction" value={item.instruction} />
         {item.amount !== undefined && (
-          <Copy>Order amount: ${item.amount.toFixed(2)}</Copy>
+          <Detail label="Order amount" value={`$${item.amount.toFixed(2)}`} />
         )}
         {item.confirmationNumber && (
-          <Copy>Confirmation: {item.confirmationNumber}</Copy>
+          <Detail label="Confirmation" value={item.confirmationNumber} />
         )}
       </Card>
       {item.mode === 'demo' && (
-        <Notice message="DEMO ONLY. No retailer return, usable postage, or courier pickup is created." />
+        <Notice
+          tone="info"
+          message="DEMO ONLY. No retailer return, usable postage, or courier pickup is created."
+        />
       )}
       {item.status === 'pending' && (
         <Card>
+          <SectionTitle>One last check</SectionTitle>
           <Copy>
             Confirm the order and instruction above. Live processing may submit
             a retailer return. Labels and courier pickups can involve provider
@@ -128,6 +149,7 @@ export default function ReturnDetailsScreen() {
           </Copy>
           <Button
             title="Edit order details"
+            icon="edit-3"
             secondary
             disabled={busy}
             onPress={() =>
@@ -136,6 +158,7 @@ export default function ReturnDetailsScreen() {
           />
           <Button
             title="Confirm and start return"
+            icon="arrow-right"
             disabled={busy}
             onPress={() => action('confirm', {revision: item.revision || 0})}
           />
@@ -150,6 +173,7 @@ export default function ReturnDetailsScreen() {
         <>
           <Button
             title="Retry processing"
+            icon="refresh-cw"
             disabled={busy}
             onPress={() => action('retry')}
           />
@@ -161,6 +185,7 @@ export default function ReturnDetailsScreen() {
             }
           />
           <Card>
+            <SectionTitle>Finish on the retailer site</SectionTitle>
             <Copy>
               Already completed the return on the retailer site? Record its
               actual confirmation here before retrying.
@@ -191,6 +216,7 @@ export default function ReturnDetailsScreen() {
       {item.shippingLabelUrl && (
         <Button
           title="Download shipping label"
+          icon="download"
           onPress={async () => {
             try {
               await openLabel(item);
@@ -207,7 +233,9 @@ export default function ReturnDetailsScreen() {
         !item.pickupConfirmation &&
         (!item.trackingNumber || !item.carrier || !item.trackingUrl) && (
           <Card>
-            <Copy>Add tracking details from your shipping label</Copy>
+            <SectionTitle>
+              Add tracking details from your shipping label
+            </SectionTitle>
             <Copy>
               Use the retailer or carrier’s existing label. Enter its tracking
               details to enable shipment tracking and courier pickup.
@@ -229,6 +257,7 @@ export default function ReturnDetailsScreen() {
             />
             <Button
               title="Save shipping details"
+              icon="check"
               disabled={
                 busy ||
                 !trackingCarrier.trim() ||
@@ -247,9 +276,11 @@ export default function ReturnDetailsScreen() {
         )}
       {item.trackingNumber && (
         <Card>
-          <Copy>
-            {item.carrier} · {item.trackingNumber}
-          </Copy>
+          <SectionTitle>Your shipment</SectionTitle>
+          <Detail
+            label={item.carrier || 'Tracking number'}
+            value={item.trackingNumber}
+          />
           {item.shipmentStatus && <Copy>{item.shipmentStatus}</Copy>}
           <Button
             title="Track shipment"
@@ -266,6 +297,7 @@ export default function ReturnDetailsScreen() {
       )}
       {item.returnInstructions && (
         <Card>
+          <SectionTitle>Before you send it back</SectionTitle>
           <Copy>{item.returnInstructions}</Copy>
         </Card>
       )}
@@ -273,7 +305,7 @@ export default function ReturnDetailsScreen() {
         item.trackingNumber &&
         !item.pickupConfirmation && (
           <Card>
-            <Copy>Schedule courier pickup</Copy>
+            <SectionTitle>Schedule courier pickup</SectionTitle>
             <Field
               label="Pickup address"
               value={address}
@@ -315,22 +347,44 @@ export default function ReturnDetailsScreen() {
         )}
       {item.pickupConfirmation && (
         <Card>
+          <SectionTitle>Pickup confirmed</SectionTitle>
           <Copy>Pickup confirmed: {item.pickupScheduled}</Copy>
           <Copy>Booking: {item.pickupConfirmation}</Copy>
         </Card>
       )}
       <Card>
-        <Copy>Progress timeline</Copy>
+        <SectionTitle>Progress timeline</SectionTitle>
         {item.progressSteps.length ? (
           item.progressSteps.map((step, index) => (
-            <Copy key={`${index}-${step.timestamp}`}>
-              {step.completed ? '✓' : '○'} {step.title}: {step.description}
-              {'\n'}
-              {new Date(step.timestamp).toLocaleString()}
-            </Copy>
+            <View key={`${index}-${step.timestamp}`} style={styles.timelineRow}>
+              <View style={styles.rail}>
+                <View
+                  style={[styles.dot, step.completed && styles.completedDot]}
+                >
+                  {step.completed && (
+                    <Icon name="check" size={11} color="#FFFFFF" />
+                  )}
+                </View>
+                {index < item.progressSteps.length - 1 && (
+                  <View style={styles.line} />
+                )}
+              </View>
+              <View style={styles.stepCopy}>
+                <Text style={styles.stepTitle}>{step.title}</Text>
+                <Text style={styles.stepDescription}>{step.description}</Text>
+                <Text style={styles.stepDate}>
+                  {new Date(step.timestamp).toLocaleString(undefined, {
+                    month: 'short',
+                    day: 'numeric',
+                    hour: 'numeric',
+                    minute: '2-digit',
+                  })}
+                </Text>
+              </View>
+            </View>
           ))
         ) : (
-          <Copy>Awaiting your confirmation.</Copy>
+          <Copy>Updates will appear here as your return moves along.</Copy>
         )}
       </Card>
       <Button
@@ -342,3 +396,48 @@ export default function ReturnDetailsScreen() {
     </Page>
   );
 }
+
+const styles = StyleSheet.create({
+  intro: {gap: 4},
+  orderHeading: {flexDirection: 'row', alignItems: 'center', gap: 12},
+  orderSummary: {flex: 1, gap: 4},
+  retailer: {fontSize: 11, lineHeight: 16, color: colors.muted},
+  product: {
+    fontSize: 17,
+    lineHeight: 23,
+    fontWeight: '600',
+    color: colors.text,
+  },
+  divider: {height: 1, backgroundColor: colors.border, marginVertical: 2},
+  timelineRow: {flexDirection: 'row', gap: 12},
+  rail: {width: 20, alignItems: 'center'},
+  dot: {
+    width: 19,
+    height: 19,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#C7D5C7',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.surface,
+    marginTop: 2,
+  },
+  completedDot: {backgroundColor: colors.primary, borderColor: colors.primary},
+  line: {
+    width: 1,
+    flex: 1,
+    minHeight: 20,
+    backgroundColor: colors.border,
+    marginTop: 5,
+    marginBottom: -9,
+  },
+  stepCopy: {flex: 1, gap: 5, paddingBottom: 8},
+  stepTitle: {
+    fontSize: 13,
+    lineHeight: 19,
+    fontWeight: '600',
+    color: colors.text,
+  },
+  stepDescription: {fontSize: 12, lineHeight: 19, color: colors.muted},
+  stepDate: {fontSize: 10, lineHeight: 16, color: colors.muted},
+});

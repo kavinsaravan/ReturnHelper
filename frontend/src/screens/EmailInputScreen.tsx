@@ -1,5 +1,5 @@
 import React, {useRef, useState} from 'react';
-import {Switch, Text, View} from 'react-native';
+import {Switch, Text, View, TouchableOpacity, StyleSheet} from 'react-native';
 import {useNavigation, useRoute, RouteProp} from '@react-navigation/native';
 import type {StackNavigationProp} from '@react-navigation/stack';
 import type {RootStackParamList} from '../../App';
@@ -12,6 +12,10 @@ import {
   Field,
   Notice,
   Loading,
+  Eyebrow,
+  SectionTitle,
+  Icon,
+  colors,
 } from '../components/UI';
 import {api} from '../api/client';
 import {createReturn, performAction} from '../store';
@@ -111,39 +115,65 @@ export default function EmailInputScreen() {
   };
   return (
     <Page>
-      <Title>Start a return</Title>
-      <Copy>
-        Review extracted details before any retailer action. Email content is
-        sent to OpenAI only when AI parsing is enabled; live browser automation
-        also uses OpenAI for the order and retailer page.
-      </Copy>
+      <View style={styles.intro}>
+        <Eyebrow>LET’S MAKE ROOM FOR WHAT’S NEXT</Eyebrow>
+        <Title>Start a return</Title>
+        <Copy>Add your order. We’ll help you take it from there.</Copy>
+      </View>
+      <View style={styles.steps}>
+        <Text style={[styles.step, !details && styles.currentStep]}>
+          1 Add order
+        </Text>
+        <Icon name="chevron-right" size={14} color={colors.muted} />
+        <Text style={[styles.step, !!details && styles.currentStep]}>
+          2 Review details
+        </Text>
+      </View>
       {(localError || error) && <Notice message={localError || error || ''} />}
       {!details ? (
         <>
-          <Field
-            label="Order confirmation email"
-            value={email}
-            onChangeText={setEmail}
-            multiline
-          />
-          <Button title="Upload email file" onPress={upload} secondary />
-          <View style={{flexDirection: 'row', alignItems: 'center', gap: 12}}>
-            <Switch
-              accessibilityLabel="Use OpenAI parsing"
-              value={useAI}
-              onValueChange={setUseAI}
+          <Card>
+            <SectionTitle>Your order email</SectionTitle>
+            <Copy>Paste the confirmation email from your retailer.</Copy>
+            <Field
+              label="Order confirmation email"
+              value={email}
+              onChangeText={setEmail}
+              multiline
+              placeholder="Paste your order confirmation here…"
             />
-            <Text>Use OpenAI parsing</Text>
-          </View>
-          {parsing ? (
-            <Loading label="Extracting order details…" />
-          ) : (
             <Button
-              title="Extract order details"
-              onPress={parse}
-              disabled={!email.trim()}
+              title="Upload email file"
+              onPress={upload}
+              secondary
+              icon="upload-cloud"
             />
-          )}
+            <View style={styles.toggle}>
+              <View style={styles.toggleCopy}>
+                <Text style={styles.toggleTitle}>Use OpenAI parsing</Text>
+                <Text style={styles.toggleDescription}>
+                  Optional. Sends the email to OpenAI for extraction.
+                </Text>
+              </View>
+              <Switch
+                accessibilityLabel="Use OpenAI parsing"
+                value={useAI}
+                onValueChange={setUseAI}
+                trackColor={{false: '#D7DFD3', true: colors.primary}}
+                thumbColor="#FFFFFF"
+              />
+            </View>
+            {parsing ? (
+              <Loading label="Extracting order details…" />
+            ) : (
+              <Button
+                title="Extract order details"
+                onPress={parse}
+                disabled={!email.trim()}
+                icon="arrow-right"
+              />
+            )}
+          </Card>
           <Button
             title="Enter order manually"
             onPress={() =>
@@ -155,11 +185,12 @@ export default function EmailInputScreen() {
               })
             }
             secondary
+            icon="edit-3"
           />
         </>
       ) : (
         <Card>
-          <Copy>Review your order</Copy>
+          <SectionTitle>Review your order</SectionTitle>
           <Field
             label="Order number"
             value={details.orderId}
@@ -176,27 +207,50 @@ export default function EmailInputScreen() {
             onChangeText={(value) => patch('productName', value)}
           />
           <Copy>Retailer: {details.retailer || 'Choose below'}</Copy>
-          {retailers.map((r) => (
-            <Button
-              key={r.name}
-              title={`${r.name === details.retailer ? '✓ ' : ''}${r.name}`}
-              secondary
-              onPress={() => patch('retailer', r.name)}
-            />
-          ))}
+          <View style={styles.retailers}>
+            {retailers.map((r) => (
+              <TouchableOpacity
+                key={r.name}
+                accessibilityRole="button"
+                accessibilityState={{selected: r.name === details.retailer}}
+                onPress={() => patch('retailer', r.name)}
+                style={[
+                  styles.retailer,
+                  r.name === details.retailer && styles.selectedRetailer,
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.retailerText,
+                    r.name === details.retailer && styles.selectedRetailerText,
+                  ]}
+                >
+                  {r.name}
+                </Text>
+                {r.name === details.retailer && <Icon name="check" size={13} />}
+              </TouchableOpacity>
+            ))}
+          </View>
           <Field
             label="Return instruction"
             value={instruction}
             onChangeText={setInstruction}
           />
-          <View style={{flexDirection: 'row', alignItems: 'center', gap: 12}}>
+          <View style={styles.toggle}>
+            <View style={styles.toggleCopy}>
+              <Text style={styles.toggleTitle}>Demo mode (no real return)</Text>
+              <Text style={styles.toggleDescription}>
+                Try the flow with a sample shipping label.
+              </Text>
+            </View>
             <Switch
               accessibilityLabel="Demo mode"
               disabled={!!existing}
               value={demo}
               onValueChange={setDemo}
+              trackColor={{false: '#D7DFD3', true: colors.primary}}
+              thumbColor="#FFFFFF"
             />
-            <Text>Demo mode (no real return)</Text>
           </View>
           <Button
             title={
@@ -207,6 +261,7 @@ export default function EmailInputScreen() {
                   : 'Save for confirmation'
             }
             onPress={save}
+            icon="arrow-right"
             disabled={
               busy ||
               !details.orderId.trim() ||
@@ -220,6 +275,62 @@ export default function EmailInputScreen() {
           />
         </Card>
       )}
+      <Notice
+        tone="info"
+        message="You review and confirm before a return starts. Live browser automation uses OpenAI for order details and retailer pages."
+      />
     </Page>
   );
 }
+
+const styles = StyleSheet.create({
+  intro: {gap: 7},
+  steps: {flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap'},
+  step: {
+    fontSize: 11,
+    lineHeight: 17,
+    color: colors.muted,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+  },
+  currentStep: {
+    backgroundColor: colors.soft,
+    color: colors.primary,
+    fontWeight: '700',
+    borderRadius: 10,
+    overflow: 'hidden',
+  },
+  toggle: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    backgroundColor: '#F4F7F0',
+    borderRadius: 13,
+    padding: 13,
+  },
+  toggleCopy: {flex: 1, gap: 4},
+  toggleTitle: {
+    fontSize: 12,
+    lineHeight: 18,
+    color: colors.text,
+    fontWeight: '600',
+  },
+  toggleDescription: {fontSize: 11, lineHeight: 16, color: colors.muted},
+  retailers: {flexDirection: 'row', gap: 8, flexWrap: 'wrap'},
+  retailer: {
+    flexGrow: 1,
+    minWidth: 78,
+    minHeight: 44,
+    padding: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 5,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: 12,
+  },
+  selectedRetailer: {backgroundColor: colors.soft, borderColor: colors.primary},
+  retailerText: {fontSize: 11, fontWeight: '500', color: colors.muted},
+  selectedRetailerText: {color: colors.primary, fontWeight: '700'},
+});

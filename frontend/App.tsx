@@ -1,8 +1,8 @@
 import 'react-native-gesture-handler';
 import React, {useEffect, useState} from 'react';
-import {AppState, Text} from 'react-native';
+import {AppState, Text, View, StatusBar, StyleSheet} from 'react-native';
 import {Provider} from 'react-redux';
-import {NavigationContainer} from '@react-navigation/native';
+import {NavigationContainer, DefaultTheme} from '@react-navigation/native';
 import {createStackNavigator} from '@react-navigation/stack';
 import {createBottomTabNavigator} from '@react-navigation/bottom-tabs';
 import {SafeAreaProvider} from 'react-native-safe-area-context';
@@ -13,7 +13,14 @@ import ReturnDetailsScreen from './src/screens/ReturnDetailsScreen';
 import SettingsScreen from './src/screens/SettingsScreen';
 import {store, hydrate, refreshReturns, connectPersistence} from './src/store';
 import {useAppSelector, useAppDispatch} from './src/store/hooks';
-import {Notice, Loading, Page} from './src/components/UI';
+import {
+  Notice,
+  Loading,
+  Page,
+  Icon,
+  colors,
+  type IconName,
+} from './src/components/UI';
 export type RootStackParamList = {
   Main: undefined;
   Home: undefined;
@@ -24,19 +31,62 @@ export type RootStackParamList = {
 };
 const Stack = createStackNavigator<RootStackParamList>();
 const Tabs = createBottomTabNavigator();
-const tabIcons: Record<string, (props: {color: string}) => React.JSX.Element> =
-  {
-    Home: ({color}) => <Text style={{color, fontSize: 22}}>⌂</Text>,
-    ReturnsDashboard: ({color}) => <Text style={{color, fontSize: 22}}>↩</Text>,
-    Settings: ({color}) => <Text style={{color, fontSize: 22}}>⚙</Text>,
-  };
+function TabIcon({
+  name,
+  color,
+  focused,
+}: {
+  name: IconName;
+  color: string;
+  focused: boolean;
+}) {
+  return (
+    <View
+      style={[navigationStyles.tabIcon, focused && navigationStyles.activeTab]}
+    >
+      <Icon name={name} size={19} color={color} />
+    </View>
+  );
+}
+type TabIconProps = {color: string; focused: boolean};
+const tabIcons = {
+  Home: (props: TabIconProps) => <TabIcon name="home" {...props} />,
+  ReturnsDashboard: (props: TabIconProps) => (
+    <TabIcon name="archive" {...props} />
+  ),
+  Settings: (props: TabIconProps) => <TabIcon name="sliders" {...props} />,
+};
+function Brand() {
+  return (
+    <View style={navigationStyles.brand}>
+      <View style={navigationStyles.brandMark}>
+        <Icon name="corner-up-left" size={17} color="#FFFFFF" />
+      </View>
+      <Text style={navigationStyles.brandText}>ReturnsRunner</Text>
+    </View>
+  );
+}
+const navigationTheme = {
+  ...DefaultTheme,
+  colors: {
+    ...DefaultTheme.colors,
+    primary: colors.primary,
+    background: colors.bg,
+    card: colors.bg,
+    text: colors.text,
+    border: colors.border,
+  },
+};
 function MainTabs() {
   return (
     <Tabs.Navigator
       screenOptions={({route}) => ({
-        tabBarIcon: tabIcons[route.name],
+        tabBarIcon: tabIcons[route.name as keyof typeof tabIcons],
         headerShown: false,
-        tabBarActiveTintColor: '#4338ca',
+        tabBarActiveTintColor: colors.primary,
+        tabBarInactiveTintColor: '#7C897F',
+        tabBarStyle: navigationStyles.tabBar,
+        tabBarLabelStyle: navigationStyles.tabLabel,
         tabBarShowLabel: true,
       })}
     >
@@ -97,27 +147,34 @@ function Application() {
       {storageError && (
         <Notice message={storageError} onRetry={() => persistence.retry()} />
       )}
-      <NavigationContainer>
+      <NavigationContainer theme={navigationTheme}>
         <Stack.Navigator
           screenOptions={{
-            headerStyle: {backgroundColor: '#4338ca'},
-            headerTintColor: '#fff',
+            headerStyle: {
+              backgroundColor: colors.bg,
+              shadowOpacity: 0,
+              elevation: 0,
+              borderBottomWidth: 0,
+            },
+            headerTintColor: colors.text,
+            headerTitleStyle: {fontSize: 16, fontWeight: '600'},
+            headerBackTitleVisible: false,
           }}
         >
           <Stack.Screen
             name="Main"
             component={MainTabs}
-            options={{title: 'ReturnsRunner'}}
+            options={{title: 'ReturnsRunner', headerTitle: Brand}}
           />
           <Stack.Screen
             name="EmailInput"
             component={EmailInputScreen}
-            options={{title: 'Start a return'}}
+            options={{title: 'New return'}}
           />
           <Stack.Screen
             name="ReturnDetails"
             component={ReturnDetailsScreen}
-            options={{title: 'Return details'}}
+            options={{title: 'Return overview'}}
           />
         </Stack.Navigator>
       </NavigationContainer>
@@ -128,8 +185,44 @@ export default function App() {
   return (
     <Provider store={store}>
       <SafeAreaProvider>
+        <StatusBar barStyle="dark-content" backgroundColor={colors.bg} />
         <Application />
       </SafeAreaProvider>
     </Provider>
   );
 }
+
+const navigationStyles = StyleSheet.create({
+  brand: {flexDirection: 'row', alignItems: 'center', gap: 9},
+  brandMark: {
+    height: 28,
+    width: 28,
+    borderRadius: 9,
+    backgroundColor: colors.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  brandText: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: colors.text,
+    letterSpacing: -0.3,
+  },
+  tabBar: {
+    backgroundColor: colors.surface,
+    borderTopColor: colors.border,
+    height: 68,
+    paddingTop: 6,
+    paddingBottom: 7,
+    elevation: 0,
+  },
+  tabIcon: {
+    width: 48,
+    height: 30,
+    borderRadius: 13,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  activeTab: {backgroundColor: colors.soft},
+  tabLabel: {fontSize: 10, fontWeight: '600'},
+});

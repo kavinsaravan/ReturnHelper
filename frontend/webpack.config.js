@@ -42,6 +42,7 @@ module.exports = (_env, argv = {}) => ({
           },
         },
       },
+      {test: /\.(ttf|otf|woff2?)$/i, type: 'asset/resource'},
       {
         test: /\.(png|jpe?g|gif|svg)$/i,
         type: 'asset/resource',

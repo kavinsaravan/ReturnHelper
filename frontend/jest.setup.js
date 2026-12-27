@@ -7,3 +7,9 @@ jest.mock('expo-sharing', () => ({
   isAvailableAsync: jest.fn(),
   shareAsync: jest.fn(),
 }));
+
+// Icons are decorative; native font loading is covered by emulator previews.
+jest.mock('expo-font', () => ({
+  isLoaded: () => true,
+  loadAsync: jest.fn().mockResolvedValue(undefined),
+}));

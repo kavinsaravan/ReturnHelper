@@ -39,7 +39,7 @@ async function withItem(component: React.ReactElement, value = item) {
 }
 test('dashboard shows saved returns and opens details', async () => {
   const ui = await withItem(<Dashboard />);
-  fireEvent.press(ui.getByText('View 12345'));
+  fireEvent.press(ui.getByRole('button', {name: 'View 12345'}));
   expect(mockNavigate).toHaveBeenCalledWith('ReturnDetails', {
     returnId: 'r1',
   });
